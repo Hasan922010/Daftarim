@@ -64,19 +64,22 @@ export async function runAgentPrompt(
   let llmError: string | undefined;
   let fromOnline = false;
 
-  try {
-    const llm = await callOnlineLlm(trimmed || 'Ushbu rasm/nakladnoyni tahlil qil', options);
-    if (llm) {
-      fromOnline = true;
-      calls = llm.calls;
-      llmText = llm.text;
-    }
-  } catch (err) {
-    llmError = err instanceof Error ? err.message : 'AI ulanish xatoligi';
+  // Save Gemini API tokens by resolving clear Uzbek commands locally before calling the LLM.
+  if (trimmed && !options.image) {
+    calls = parseOfflineCommand(trimmed);
   }
 
-  if (calls.length === 0 && trimmed) {
-    calls = parseOfflineCommand(trimmed);
+  if (calls.length === 0) {
+    try {
+      const llm = await callOnlineLlm(trimmed || 'Ushbu rasm/nakladnoyni tahlil qil', options);
+      if (llm) {
+        fromOnline = true;
+        calls = llm.calls;
+        llmText = llm.text;
+      }
+    } catch (err) {
+      llmError = err instanceof Error ? err.message : 'AI ulanish xatoligi';
+    }
   }
 
   if (calls.length === 0) {

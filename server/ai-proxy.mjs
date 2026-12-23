@@ -25,6 +25,9 @@ export async function readJsonBody(req, maxBytes = 262_144) {
   }
 }
 
+const responseCache = new Map();
+const CACHE_TTL_MS = 30_000;
+
 export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3.5-flash-lite' }) {
   const key = (apiKey || '').trim();
   if (!key) {
@@ -36,6 +39,20 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
 
   try {
     const body = await readJsonBody(req, 4_194_304);
+    const cacheable = !body.image && !Array.isArray(body.contents);
+    const cacheKey = cacheable
+      ? JSON.stringify([model, body.prompt ?? '', body.context ?? '', (body.history ?? []).length])
+      : '';
+    if (cacheable) {
+      const hit = responseCache.get(cacheKey);
+      if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(hit.json);
+        return;
+      }
+    }
+
     let contents;
     if (Array.isArray(body.contents) && body.contents.length > 0) {
       contents = body.contents;
@@ -68,6 +85,7 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
           systemInstruction: { parts: [{ text: `${body.systemPrompt ?? ''}\n${body.context ?? ''}` }] },
           contents,
           tools: [{ functionDeclarations: body.tools ?? [] }],
+          generationConfig: { maxOutputTokens: 320, temperature: 0.2 },
         }),
       }
     );
@@ -85,10 +103,16 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
       .filter((p) => p.functionCall)
       .map((p) => ({ name: p.functionCall.name, args: p.functionCall.args ?? {} }));
     const text = parts.map((p) => p.text ?? '').join('').trim() || undefined;
+    const responseJson = JSON.stringify({ calls, text });
+
+    if (cacheable) {
+      if (responseCache.size >= 50) responseCache.delete(responseCache.keys().next().value);
+      responseCache.set(cacheKey, { at: Date.now(), json: responseJson });
+    }
 
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ calls, text }));
+    res.end(responseJson);
   } catch (err) {
     res.statusCode = err?.statusCode || 500;
     res.setHeader('Content-Type', 'application/json');

@@ -111,6 +111,15 @@ export const AI_TOOL_DECLARATIONS = [
     parameters: { type: 'object', properties: { transactionId: str, customerName: str, customerId: str, dueDate: str }, required: ['dueDate'] },
   },
   {
+    name: 'edit_transaction',
+    description: "Mavjud qarz/to'lov operatsiyasini ID bo'yicha tahrirlash (summa, valyuta, muddat, izoh)",
+    parameters: {
+      type: 'object',
+      properties: { transactionId: str, amount: num, currency: cur, dueDate: str, note: str },
+      required: ['transactionId'],
+    },
+  },
+  {
     name: 'delete_transaction',
     description: "Qarz yoki to'lov operatsiyasini o'chirish",
     parameters: { type: 'object', properties: { transactionId: str, customerName: str, latest: bool } },
@@ -147,6 +156,8 @@ export const AI_TOOL_DECLARATIONS = [
       properties: {
         scope: { type: 'string', enum: ['transactions', 'sales', 'stock_ins', 'audit', 'all'] },
         entityName: str,
+        dateFrom: str,
+        dateTo: str,
         limit: num,
       },
     },
@@ -168,8 +179,12 @@ export const AI_TOOL_DECLARATIONS = [
     },
   },
   { name: 'prepare_reminder', description: 'Mijozga muloyim qarz eslatma matni tayyorlash', parameters: { type: 'object', properties: { customerId: str, customerName: str } } },
-  { name: 'get_analytics', description: 'Bugungi savdo, yalpi foyda, jami qarzlar va sof balans statistikasi', parameters: { type: 'object', properties: {} } },
-  { name: 'export_report', description: 'Excel (.xlsx) yoki PDF hisobot eksport qilish', parameters: { type: 'object', properties: { format: { type: 'string', enum: ['excel', 'pdf'] } }, required: ['format'] } },
+  {
+    name: 'get_analytics',
+    description: "Savdo, yalpi foyda, jami qarzlar va sof balans statistikasi (ixtiyoriy dateFrom/dateTo YYYY-MM-DD)",
+    parameters: { type: 'object', properties: { dateFrom: str, dateTo: str } },
+  },
+  { name: 'export_report', description: 'Excel (.xlsx), PDF yoki JSON backup eksport qilish', parameters: { type: 'object', properties: { format: { type: 'string', enum: ['excel', 'pdf', 'json'] } }, required: ['format'] } },
   { name: 'navigate_and_filter', description: "Ilovaning kerakli bo'limiga o'tish", parameters: { type: 'object', properties: { tab: { type: 'string', enum: ['dashboard', 'pos', 'customers', 'inventory', 'reports'] } }, required: ['tab'] } },
   { name: 'undo_last_action', description: 'Oxirgi bajarilgan amalni bekor qilish (Undo)', parameters: { type: 'object', properties: {} } },
 ];

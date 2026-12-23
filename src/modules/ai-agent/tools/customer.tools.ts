@@ -50,7 +50,7 @@ export const createOrUpdateCustomerTool: ToolHandler = async (call, ctx) => {
     { name: name.trim(), alias: args.alias, phone: args.phone, creditLimitUZS: args.creditLimitUZS, creditLimitUSD: args.creditLimitUSD },
     'ai'
   );
-  return { status: 'done', reply: `Yangi mijoz qo'shildi: ${created.name}.` };
+  return { status: 'done', reply: `Yangi mijoz qo'shildi: ${created.name} [${created.id}].` };
 };
 
 export const getCustomerInfoTool: ToolHandler = async (call) => {
@@ -96,11 +96,11 @@ export const getCustomerInfoTool: ToolHandler = async (call) => {
   ]);
   const history = txs
     .slice(0, 8)
-    .map((t) => `${t.createdAt.slice(0, 10)}: ${txLabel(t.type)} ${formatCurrency(t.amount, t.currency)}${t.dueDate ? ` (muddat: ${t.dueDate})` : ''}${t.note ? ` [${t.note}]` : ''}`)
-    .join('; ');
+    .map((t) => `• ${t.createdAt.slice(0, 10)}: ${txLabel(t.type)} ${formatCurrency(t.amount, t.currency)}${t.dueDate ? ` (muddat: ${t.dueDate})` : ''}${t.note ? ` [${t.note}]` : ''}`)
+    .join('\n');
   return {
     status: 'done',
-    reply: `${customer.name}: qarzi ${formatCurrency(b.UZS, 'UZS')}${b.USD !== 0 ? `, ${formatCurrency(b.USD, 'USD')}` : ''}${customer.phone ? `, tel: ${customer.phone}` : ''}.${history ? ` Tarix: ${history}.` : ''}`,
+    reply: `${customer.name}: qarzi ${formatCurrency(b.UZS, 'UZS')}${b.USD !== 0 ? `, ${formatCurrency(b.USD, 'USD')}` : ''}${customer.phone ? `, tel: ${customer.phone}` : ''}.${history ? `\nTarix:\n${history}` : ''}`,
   };
 };
 

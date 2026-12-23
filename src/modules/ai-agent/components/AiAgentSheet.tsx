@@ -33,6 +33,7 @@ export function AiAgentSheet({
     },
   ]);
   const [confirmation, setConfirmation] = useState<PendingConfirmation | null>(null);
+  const [actionLink, setActionLink] = useState<{ label: string; url: string } | null>(null);
   const [disambiguation, setDisambiguation] = useState<{
     question: string;
     call: ToolCall;
@@ -71,6 +72,7 @@ export function AiAgentSheet({
   const applyLiveOutcome = useCallback(
     (outcome: AgentOutcome) => {
       pushMessage('assistant', outcome.reply);
+      setActionLink(outcome.actionLink ?? null);
       if (outcome.status === 'needs_confirmation' && outcome.confirmation) {
         setConfirmation(outcome.confirmation);
       } else if (outcome.status === 'needs_disambiguation' && outcome.disambiguation) {
@@ -241,6 +243,7 @@ export function AiAgentSheet({
               messages={messages}
               confirmation={confirmation}
               disambiguation={disambiguation}
+              actionLink={actionLink}
               onConfirm={async () => {
                 if (!confirmation) return;
                 const out = await executeToolCall(confirmation.call, {

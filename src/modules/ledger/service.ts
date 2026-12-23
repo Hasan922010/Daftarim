@@ -206,9 +206,31 @@ export const ledgerService = {
     dueDate: string,
     actor: ActorType = 'owner'
   ): Promise<Transaction> {
+    return ledgerService.editTransaction(transactionId, { dueDate }, actor);
+  },
+
+  async editTransaction(
+    transactionId: string,
+    patch: { amount?: number; currency?: 'UZS' | 'USD'; dueDate?: string; note?: string },
+    actor: ActorType = 'owner'
+  ): Promise<Transaction> {
     const tx = await db.transactions.get(transactionId);
     if (!tx || tx.deletedAt) throw new Error('Operatsiya topilmadi');
-    const updated: Transaction = { ...touchSyncMeta(tx), dueDate };
+    const nextAmount = patch.amount ?? tx.amount;
+    if (nextAmount <= 0) throw new Error('Summa musbat bo‘lishi kerak');
+    const delta = nextAmount - tx.amount;
+    const nextRemaining =
+      tx.type === 'debt'
+        ? Math.max(0, Math.round(((tx.remainingAmount ?? tx.amount) + delta) * 100) / 100)
+        : tx.remainingAmount;
+    const updated: Transaction = {
+      ...touchSyncMeta(tx),
+      amount: nextAmount,
+      remainingAmount: nextRemaining,
+      currency: patch.currency ?? tx.currency,
+      dueDate: patch.dueDate ?? tx.dueDate,
+      note: patch.note ?? tx.note,
+    };
 
     await db.transaction('rw', [db.transactions, db.auditLogs, db.syncQueue], async () => {
       await db.transactions.put(updated);
@@ -217,12 +239,12 @@ export const ledgerService = {
         shopId: DEFAULT_SHOP_ID,
         entityType: 'transaction',
         entityId: updated.id,
-        action: 'update_due_date',
+        action: 'edit_transaction',
         actor,
-        summary: `Muddat o'zgartirildi: ${dueDate}`,
-        beforeSnapshot: { dueDate: tx.dueDate },
-        afterSnapshot: { dueDate },
-        reversible: true,
+        summary: `Operatsiya tahrirlandi (${updated.currency})`,
+        beforeSnapshot: { transaction: tx },
+        afterSnapshot: { transaction: updated },
+        reversible: false,
         createdAt: nowIso(),
       });
       await enqueueSync(db.syncQueue, 'transactions', updated.id, 'upsert', updated);

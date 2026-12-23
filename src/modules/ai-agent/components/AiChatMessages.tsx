@@ -5,6 +5,7 @@ export function AiChatMessages({
   messages,
   confirmation,
   disambiguation,
+  actionLink,
   onConfirm,
   onCancelConfirm,
   onPickDisambiguation,
@@ -16,6 +17,7 @@ export function AiChatMessages({
     call: ToolCall;
     options: Array<{ id: string; label: string; patchArgs: Record<string, unknown> }>;
   } | null;
+  actionLink?: { label: string; url: string } | null;
   onConfirm: () => void;
   onCancelConfirm: () => void;
   onPickDisambiguation: (opt: { id: string; label: string; patchArgs: Record<string, unknown> }) => void;
@@ -25,7 +27,7 @@ export function AiChatMessages({
       {messages.map((m) => (
         <div
           key={m.id}
-          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
+          className={`max-w-[88%] whitespace-pre-line rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
             m.role === 'user'
               ? 'ml-auto bg-teal-700 text-white'
               : 'bg-white text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100'
@@ -34,6 +36,17 @@ export function AiChatMessages({
           {m.text}
         </div>
       ))}
+
+      {actionLink && (
+        <a
+          href={actionLink.url}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex min-h-[40px] items-center rounded-xl bg-teal-700 px-3.5 text-sm font-medium text-white"
+        >
+          {actionLink.label}
+        </a>
+      )}
 
       {confirmation && (
         <ConfirmCard

@@ -160,10 +160,52 @@ export const deleteTransactionTool: ToolHandler = async (call, ctx) => {
   return { status: 'done', reply: "Operatsiya o'chirildi." };
 };
 
-export const addSupplierTransactionTool: ToolHandler = async (call) => {
+export const editTransactionTool: ToolHandler = async (call, ctx) => {
+  const txId = call.args.transactionId ? String(call.args.transactionId).trim() : '';
+  if (!txId) return { status: 'error', reply: "Tahrirlash uchun operatsiya ID sini ko'rsating (get_history dan oling)." };
+  const amount = call.args.amount !== undefined ? Number(call.args.amount) : undefined;
+  const currency =
+    call.args.currency === 'USD' || call.args.currency === 'UZS' ? call.args.currency : undefined;
+  const dueDate = call.args.dueDate ? String(call.args.dueDate) : undefined;
+  const note = call.args.note ? String(call.args.note) : undefined;
+
+  if (!ctx.confirmed && amount !== undefined && isLargeAmount(amount, currency ?? 'UZS', ctx.usdRate)) {
+    return {
+      status: 'needs_confirmation',
+      reply: `Katta summa (${formatCurrency(amount, currency ?? 'UZS')}). Tahrirlashni tasdiqlaysizmi?`,
+      confirmation: {
+        title: 'Operatsiyani tahrirlash',
+        message: `Operatsiya summasi ${formatCurrency(amount, currency ?? 'UZS')} ga o'zgartirilsinmi?`,
+        tone: 'warning',
+        call,
+      },
+    };
+  }
+  const updated = await ledgerService.editTransaction(txId, { amount, currency, dueDate, note }, 'ai');
+  return {
+    status: 'done',
+    reply: `Operatsiya yangilandi: ${formatCurrency(updated.amount, updated.currency)}${updated.note ? ` (${updated.note})` : ''}.`,
+  };
+};
+
+export const addSupplierTransactionTool: ToolHandler = async (call, ctx) => {
   const args = supplierTxSchema.parse(call.args);
   const { supplier } = await resolveSupplier(args.supplierId, args.supplierName);
   if (!supplier) return { status: 'error', reply: `Firma topilmadi: ${args.supplierName ?? ''}` };
+
+  if (!ctx.confirmed && isLargeAmount(args.amount, args.currency, ctx.usdRate)) {
+    return {
+      status: 'needs_confirmation',
+      reply: `Katta summa (${formatCurrency(args.amount, args.currency)}). Tasdiqlaysizmi?`,
+      confirmation: {
+        title: args.type === 'debt' ? 'Firma qarzini tasdiqlash' : "Firma to'lov / avansini tasdiqlash",
+        message: `${supplier.name} bilan ${formatCurrency(args.amount, args.currency)} ${args.type === 'debt' ? 'qarz' : "to'lov / avans"} yozilsinmi?`,
+        tone: 'warning',
+        call,
+      },
+    };
+  }
+
   if (args.type === 'debt') {
     await ledgerService.addDebt(
       { entityType: 'supplier', entityId: supplier.id, amount: args.amount, currency: args.currency, note: args.note, sourceType: 'ai' },

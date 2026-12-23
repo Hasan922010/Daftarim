@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ledgerService } from '@/modules/ledger';
 import { remindersService } from '@/modules/reminders';
-import { analyticsService, exportDailyZReportPdf, exportToExcel } from '@/modules/reports';
+import { analyticsService, backupService, exportDailyZReportPdf, exportToExcel } from '@/modules/reports';
 import { useSettingsStore, type AppSettings } from '@/modules/settings';
 import { formatCurrency } from '@/shared/lib/format';
 import { disambiguateCustomer, resolveCustomer, type ToolHandler } from './shared';
@@ -30,7 +30,11 @@ export const manageSettingsTool: ToolHandler = async (call) => {
 };
 
 export const exportReportTool: ToolHandler = async (call, ctx) => {
-  const format = call.args.format === 'pdf' ? 'pdf' : 'excel';
+  const format = call.args.format === 'pdf' ? 'pdf' : call.args.format === 'json' ? 'json' : 'excel';
+  if (format === 'json') {
+    const { fileName } = await backupService.exportJson();
+    return { status: 'done', reply: `JSON zaxira nusxa yuklab olindi: ${fileName}` };
+  }
   if (format === 'excel') {
     const file = await exportToExcel();
     return { status: 'done', reply: `Excel hisobot yuklab olindi: ${file}` };
@@ -60,5 +64,9 @@ export const prepareReminderTool: ToolHandler = async (call, ctx) => {
     dueDate: b.nextDueDate,
     tone: 'soft',
   });
-  return { status: 'done', reply: msg };
+  return {
+    status: 'done',
+    reply: msg,
+    actionLink: { label: 'Telegramda yuborish', url: remindersService.getTelegramUrl(msg) },
+  };
 };

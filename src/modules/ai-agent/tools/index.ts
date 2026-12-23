@@ -13,6 +13,7 @@ import {
   addDebtTool,
   addSupplierTransactionTool,
   deleteTransactionTool,
+  editTransactionTool,
   recordPaymentTool,
   updateDueDateTool,
 } from './debt.tools';
@@ -44,6 +45,7 @@ export const OWNER_ONLY_TOOLS = new Set<AiToolName>([
   'add_stock_in',
   'refund_sale',
   'delete_transaction',
+  'edit_transaction',
   'delete_customer',
   'merge_customers',
   'create_or_update_supplier',
@@ -67,6 +69,7 @@ export const TOOL_HANDLERS: Record<AiToolName, ToolHandler> = {
   add_debt: addDebtTool,
   record_payment: recordPaymentTool,
   update_due_date: updateDueDateTool,
+  edit_transaction: editTransactionTool,
   delete_transaction: deleteTransactionTool,
   create_or_update_customer: createOrUpdateCustomerTool,
   get_customer_info: getCustomerInfoTool,

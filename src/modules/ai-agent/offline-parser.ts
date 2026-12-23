@@ -57,8 +57,23 @@ function parseSingleClause(rawClause: string): ToolCall | null {
   if (/(kimlar qarzdor|qarzdorlar)/i.test(lower)) {
     return { name: 'get_customer_info', args: {} };
   }
+  if (/(tarix|barcha operatsiya|hamma operatsiya)/i.test(lower)) {
+    return { name: 'get_history', args: { scope: 'all', limit: 12 } };
+  }
+  if (/(firma\w*.*qarz|yetkazib beruvch\w*.*balans|avans\w* qancha)/i.test(lower)) {
+    return { name: 'get_supplier_info', args: {} };
+  }
+  if (/(tungi rejim|dark mode)/i.test(lower)) return { name: 'manage_settings', args: { theme: 'dark' } };
+  if (/(yorug['‘’]? rejim|light mode)/i.test(lower)) return { name: 'manage_settings', args: { theme: 'light' } };
+  if (/(kirill.*yozuv|kirillcha)/i.test(lower)) return { name: 'manage_settings', args: { script: 'cyrl' } };
+  if (/(lotin.*yozuv|lotincha)/i.test(lower)) return { name: 'manage_settings', args: { script: 'latn' } };
+  if (/dollar kurs\w*/i.test(lower)) {
+    const amt = parseUzbekAmount(clause);
+    if (amt) return { name: 'manage_settings', args: { usdRate: amt.amount } };
+  }
   if (/\bexcel\b/i.test(lower)) return { name: 'export_report', args: { format: 'excel' } };
   if (/\bpdf\b/i.test(lower)) return { name: 'export_report', args: { format: 'pdf' } };
+  if (/\b(json|backup|zaxira)\b/i.test(lower)) return { name: 'export_report', args: { format: 'json' } };
 
   const createCust = clause.match(/(?:yangi mijoz|mijoz qo['‘’]?sh)\s+([A-Za-zO'‘’Gʻʻʼ\-]+(?:\s+(?:aka|opa|uka))?)/i);
   if (createCust) {

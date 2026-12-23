@@ -59,15 +59,15 @@ export async function prepareAiContextAndTools(prompt: string, role: UserRole) {
     customers,
     tokens,
     (c) => `${c.name} ${c.alias ?? ''} ${c.phone ?? ''}`,
-    50
+    25
   );
   const topProducts = prioritizeByPrompt(
     products,
     tokens,
     (p) => `${p.name} ${p.category ?? ''} ${p.barcode ?? ''}`,
-    60
+    30
   );
-  const topSuppliers = prioritizeByPrompt(suppliers, tokens, (s) => `${s.name} ${s.phone ?? ''}`, 30);
+  const topSuppliers = prioritizeByPrompt(suppliers, tokens, (s) => `${s.name} ${s.phone ?? ''}`, 15);
 
   const contextLines = [
     `Bugungi sana: ${todayKey()}. Joriy rol: ${role}.`,
@@ -146,7 +146,7 @@ export async function callOnlineLlm(
       systemPrompt,
       context: contextText,
       prompt,
-      history: config.history,
+      history: config.history?.slice(-4).map((h) => ({ ...h, text: h.text.slice(0, 200) })),
       image: config.image,
       contents: config.contents,
       tools,

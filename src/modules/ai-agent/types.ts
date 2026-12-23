@@ -11,6 +11,7 @@ export type AiToolName =
   | 'add_debt'
   | 'record_payment'
   | 'update_due_date'
+  | 'edit_transaction'
   | 'delete_transaction'
   | 'create_or_update_customer'
   | 'get_customer_info'
@@ -55,6 +56,7 @@ export interface AgentOutcome {
     call: ToolCall;
     options: DisambiguationOption[];
   };
+  actionLink?: { label: string; url: string };
   navigateTo?: string;
 }
 

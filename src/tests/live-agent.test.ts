@@ -189,6 +189,24 @@ describe('Real-Time Live Client & ConfirmationGate', () => {
     );
     expect(ownerSettings.status).toBe('done');
     expect(ownerSettings.reply).toContain('13');
+
+    // 6. Supplier large tx ConfirmationGate & edit_transaction delta update
+    const bigSuppGate = await executeToolCall(
+      {
+        name: 'add_supplier_transaction',
+        args: { supplierId: supp.id, type: 'payment', amount: 2000000, currency: 'UZS' },
+      },
+      { shopName: 'Baraka', role: 'owner' }
+    );
+    expect(bigSuppGate.status).toBe('needs_confirmation');
+
+    const [aliTx] = await ledgerService.listByEntity('customer', ali.id);
+    const edited = await executeToolCall(
+      { name: 'edit_transaction', args: { transactionId: aliTx.id, amount: 75000, note: 'Tuzatildi' } },
+      { shopName: 'Baraka', role: 'owner' }
+    );
+    expect(edited.status).toBe('done');
+    expect((await ledgerService.getEntityBalances('customer', ali.id)).UZS).toBe(75000);
   });
 
   it('sends setup + mic chunks and tears down engine + socket on destroy()', async () => {
