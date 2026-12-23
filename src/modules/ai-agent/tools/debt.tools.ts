@@ -172,8 +172,16 @@ export const addSupplierTransactionTool: ToolHandler = async (call) => {
     return { status: 'done', reply: `${supplier.name} dan ${formatCurrency(args.amount, args.currency)} qarz yozildi.` };
   }
   await ledgerService.recordPayment(
-    { entityType: 'supplier', entityId: supplier.id, amount: args.amount, currency: args.currency, note: args.note, sourceType: 'ai' },
+    { entityType: 'supplier', entityId: supplier.id, amount: args.amount, currency: args.currency, note: args.note ?? "Firmaga to'lov / avans", sourceType: 'ai' },
     'ai'
   );
-  return { status: 'done', reply: `${supplier.name} ga ${formatCurrency(args.amount, args.currency)} to'lov yozildi.` };
+  const after = await ledgerService.getEntityBalances('supplier', supplier.id);
+  const tail =
+    after[args.currency] < 0
+      ? ` Hozirgi avans: ${formatCurrency(Math.abs(after[args.currency]), args.currency)}.`
+      : '';
+  return {
+    status: 'done',
+    reply: `${supplier.name} ga ${formatCurrency(args.amount, args.currency)} to'lov / avans yozildi.${tail}`,
+  };
 };

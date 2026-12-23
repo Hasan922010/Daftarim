@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Plus, Truck } from 'lucide-react';
-import { ledgerService, type EntityBalances } from '@/modules/ledger';
+import { ledgerService, type EntityBalances, type Transaction } from '@/modules/ledger';
 import { supplierService, type Supplier } from '@/modules/suppliers';
 import { formatCurrency } from '@/shared/lib/format';
 import type { PaymentMethod, UserRole } from '@/shared/types/common';
 import { Button, Card, EmptyState, Input, Modal, Select, useToast } from '@/shared/ui/primitives';
 import { inventoryService } from '../service';
 import type { Product } from '../types';
+import { SupplierDetailModal } from './SupplierDetailModal';
 
 export function StockInForm({
   products,
@@ -67,7 +68,7 @@ export function StockInForm({
           <Select label="To'lov usuli" value={inMethod} onChange={(e) => setInMethod(e.target.value as PaymentMethod)}>
             <option value="cash">Naqd</option>
             <option value="card">Karta</option>
-            <option value="debt">Nasiya (firmadan qarz)</option>
+            <option value="debt">Nasiya / Avans hisobidan</option>
           </Select>
           <Select label="Yetkazib beruvchi" value={inSuppId} onChange={(e) => setInSuppId(e.target.value)}>
             <option value="">Ixtiyoriy</option>
@@ -98,9 +99,15 @@ export function SuppliersTab({
   onDataChanged: () => void;
 }) {
   const [addSuppOpen, setAddSuppOpen] = useState(false);
+  const [selected, setSelected] = useState<Supplier | null>(null);
+  const [txs, setTxs] = useState<Transaction[]>([]);
   const [sName, setSName] = useState('');
   const [sPhone, setSPhone] = useState('');
   const { showToast } = useToast();
+
+  const reloadTxs = async (supplierId: string) => {
+    setTxs(await ledgerService.listByEntity('supplier', supplierId));
+  };
 
   const handleCreateSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,19 +142,34 @@ export function SuppliersTab({
         />
       ) : (
         suppliers.map((s) => {
-          const b = suppBalances.get(s.id) ?? { UZS: 0, USD: 0 };
+          const b = suppBalances.get(s.id) ?? { UZS: 0, USD: 0, overdueCount: 0, dueSoonCount: 0 };
           return (
-            <Card key={s.id} className="flex items-center justify-between gap-2">
+            <Card
+              key={s.id}
+              onClick={async () => {
+                setSelected(s);
+                await reloadTxs(s.id);
+              }}
+              className="flex items-center justify-between gap-2"
+            >
               <div>
                 <p className="font-semibold">{s.name}</p>
                 <p className="text-xs text-slate-500">{s.phone ?? 'Telefon yo‘q'}</p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <div className="text-right">
-                  <span className="block font-bold text-rose-600">{formatCurrency(b.UZS, 'UZS')}</span>
-                  {b.USD > 0 && (
-                    <span className="block text-xs font-semibold text-rose-500">
-                      {formatCurrency(b.USD, 'USD')}
+                  <span
+                    className={`block font-bold ${
+                      b.UZS > 0 ? 'text-rose-600' : b.UZS < 0 ? 'text-emerald-600' : 'text-slate-600'
+                    }`}
+                  >
+                    {b.UZS < 0 ? `Avans: ${formatCurrency(Math.abs(b.UZS), 'UZS')}` : formatCurrency(b.UZS, 'UZS')}
+                  </span>
+                  {b.USD !== 0 && (
+                    <span
+                      className={`block text-xs font-semibold ${b.USD > 0 ? 'text-rose-500' : 'text-emerald-600'}`}
+                    >
+                      {b.USD < 0 ? `Avans: ${formatCurrency(Math.abs(b.USD), 'USD')}` : formatCurrency(b.USD, 'USD')}
                     </span>
                   )}
                 </div>
@@ -155,7 +177,8 @@ export function SuppliersTab({
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      e.stopPropagation();
                       await ledgerService.recordPayment({
                         entityType: 'supplier',
                         entityId: s.id,
@@ -174,7 +197,8 @@ export function SuppliersTab({
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      e.stopPropagation();
                       await ledgerService.recordPayment({
                         entityType: 'supplier',
                         entityId: s.id,
@@ -204,6 +228,21 @@ export function SuppliersTab({
           </Button>
         </form>
       </Modal>
+
+      <SupplierDetailModal
+        key={selected?.id ?? 'none'}
+        supplier={selected}
+        balance={
+          selected
+            ? (suppBalances.get(selected.id) ?? { UZS: 0, USD: 0, overdueCount: 0, dueSoonCount: 0 })
+            : null
+        }
+        transactions={txs}
+        role={role}
+        onClose={() => setSelected(null)}
+        onReloadTransactions={reloadTxs}
+        onDataChanged={onDataChanged}
+      />
     </div>
   );
 }

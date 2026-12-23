@@ -21,14 +21,22 @@ export function WaveformCanvas({
     const draw = () => {
       const { width, height } = canvas;
       ctx.clearRect(0, 0, width, height);
-      if (analyser) analyser.getByteFrequencyData(data);
+      if (analyser) analyser.getByteTimeDomainData(data);
 
-      const bars = Math.min(28, data.length);
+      const bars = 28;
       const step = width / bars;
       const barWidth = Math.max(3, step * 0.55);
+      const bucket = Math.max(1, Math.floor(data.length / bars));
 
       for (let i = 0; i < bars; i += 1) {
-        const norm = analyser ? data[i] / 255 : 0.08;
+        let peak = 0;
+        if (analyser) {
+          for (let j = 0; j < bucket; j += 1) {
+            const amp = Math.abs((data[i * bucket + j] ?? 128) - 128) / 128;
+            if (amp > peak) peak = amp;
+          }
+        }
+        const norm = analyser ? Math.min(1, peak * 2.8) : 0.08;
         const barHeight = Math.max(4, norm * (height - 6));
         const x = i * step + (step - barWidth) / 2;
         const y = (height - barHeight) / 2;

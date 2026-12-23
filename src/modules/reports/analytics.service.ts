@@ -22,6 +22,8 @@ export interface DashboardSummary {
   customerDebtUSD: number;
   supplierDebtUZS: number;
   supplierDebtUSD: number;
+  supplierAdvanceUZS: number;
+  supplierAdvanceUSD: number;
   netBalanceUZS: number;
   netBalanceUSD: number;
   overdueCount: number;
@@ -74,9 +76,13 @@ export const analyticsService = {
 
     let supplierDebtUZS = 0;
     let supplierDebtUSD = 0;
+    let supplierAdvanceUZS = 0;
+    let supplierAdvanceUSD = 0;
     for (const b of suppBalances.values()) {
       if (b.UZS > 0) supplierDebtUZS += b.UZS;
+      else if (b.UZS < 0) supplierAdvanceUZS += Math.abs(b.UZS);
       if (b.USD > 0) supplierDebtUSD += b.USD;
+      else if (b.USD < 0) supplierAdvanceUSD += Math.abs(b.USD);
     }
 
     const days: DailyChartPoint[] = [];
@@ -121,8 +127,10 @@ export const analyticsService = {
       customerDebtUSD,
       supplierDebtUZS,
       supplierDebtUSD,
-      netBalanceUZS: customerDebtUZS - supplierDebtUZS,
-      netBalanceUSD: customerDebtUSD - supplierDebtUSD,
+      supplierAdvanceUZS,
+      supplierAdvanceUSD,
+      netBalanceUZS: customerDebtUZS + supplierAdvanceUZS - supplierDebtUZS,
+      netBalanceUSD: customerDebtUSD + supplierAdvanceUSD - supplierDebtUSD,
       overdueCount,
       lowStockCount: lowStock.length,
       dailyChart: days,

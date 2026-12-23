@@ -56,22 +56,33 @@ export const createOrUpdateCustomerTool: ToolHandler = async (call, ctx) => {
 export const getCustomerInfoTool: ToolHandler = async (call) => {
   const id = call.args.customerId ? String(call.args.customerId) : undefined;
   const name = call.args.customerName ? String(call.args.customerName) : undefined;
+  const txLabel = (t: string) => (t === 'debt' ? 'nasiya' : t === 'payment' ? "to'lov" : 'tuzatish');
+
   if (!id && !name) {
-    const [list, balances] = await Promise.all([
+    const [list, balances, allTxs] = await Promise.all([
       customerService.list(),
       ledgerService.getAllBalancesMap('customer'),
+      ledgerService.listAllActive(),
     ]);
+    const custMap = new Map(list.map((c) => [c.id, c.name]));
     const debtors = list
       .map((c) => ({ c, b: balances.get(c.id) }))
       .filter((x) => x.b && (x.b.UZS > 0 || x.b.USD > 0))
       .sort((a, b) => (b.b?.UZS ?? 0) - (a.b?.UZS ?? 0));
     if (debtors.length === 0) return { status: 'done', reply: "Hozir qarzdor mijozlar yo'q." };
+
+    const recent = allTxs
+      .filter((t) => t.entityType === 'customer')
+      .slice(0, 6)
+      .map((t) => `${t.createdAt.slice(0, 10)}: ${custMap.get(t.entityId) ?? 'Mijoz'} ${txLabel(t.type)} ${formatCurrency(t.amount, t.currency)}`)
+      .join('; ');
+    const summary = debtors
+      .slice(0, 5)
+      .map((x) => `${x.c.name} (${formatCurrency(x.b!.UZS, 'UZS')}${x.b!.USD > 0 ? ` + ${formatCurrency(x.b!.USD, 'USD')}` : ''}${x.b!.nextDueDate ? `, muddat: ${x.b!.nextDueDate}` : ''})`)
+      .join(', ');
     return {
       status: 'done',
-      reply: `Qarzdorlar (${debtors.length} ta): ${debtors
-        .slice(0, 5)
-        .map((x) => `${x.c.name} (${formatCurrency(x.b!.UZS, 'UZS')}${x.b!.USD > 0 ? ` + ${formatCurrency(x.b!.USD, 'USD')}` : ''})`)
-        .join(', ')}.`,
+      reply: `Qarzdorlar (${debtors.length} ta): ${summary}.${recent ? ` Oxirgi operatsiyalar: ${recent}.` : ''}`,
     };
   }
   const { customer, candidates } = await resolveCustomer(id, name);
@@ -79,10 +90,17 @@ export const getCustomerInfoTool: ToolHandler = async (call) => {
     if (candidates.length > 1) return disambiguateCustomer(call, name, "Qaysi mijoz ma'lumoti kerak?", candidates);
     return { status: 'error', reply: `Mijoz topilmadi: ${name ?? ''}` };
   }
-  const b = await ledgerService.getEntityBalances('customer', customer.id);
+  const [b, txs] = await Promise.all([
+    ledgerService.getEntityBalances('customer', customer.id),
+    ledgerService.listByEntity('customer', customer.id),
+  ]);
+  const history = txs
+    .slice(0, 8)
+    .map((t) => `${t.createdAt.slice(0, 10)}: ${txLabel(t.type)} ${formatCurrency(t.amount, t.currency)}${t.dueDate ? ` (muddat: ${t.dueDate})` : ''}${t.note ? ` [${t.note}]` : ''}`)
+    .join('; ');
   return {
     status: 'done',
-    reply: `${customer.name}: qarzi ${formatCurrency(b.UZS, 'UZS')}${b.USD !== 0 ? `, ${formatCurrency(b.USD, 'USD')}` : ''}${customer.phone ? `, tel: ${customer.phone}` : ''}.`,
+    reply: `${customer.name}: qarzi ${formatCurrency(b.UZS, 'UZS')}${b.USD !== 0 ? `, ${formatCurrency(b.USD, 'USD')}` : ''}${customer.phone ? `, tel: ${customer.phone}` : ''}.${history ? ` Tarix: ${history}.` : ''}`,
   };
 };
 

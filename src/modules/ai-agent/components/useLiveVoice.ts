@@ -13,6 +13,7 @@ export function useLiveVoice(params: {
   setSpeechStatus: (status: SpeechStatus) => void;
   onMessage: (text: string) => void;
   onUserMessage?: (text: string) => void;
+  onTurnEnd?: () => void;
   onOutcome: (outcome: AgentOutcome) => void;
 }) {
   const [liveActive, setLiveActive] = useState(false);
@@ -61,6 +62,7 @@ export function useLiveVoice(params: {
         onOutcome: (out) => paramsRef.current.onOutcome(out),
         onUserText: (txt) => paramsRef.current.onUserMessage?.(txt),
         onAssistantText: (txt) => paramsRef.current.onMessage(txt),
+        onTurnEnd: () => paramsRef.current.onTurnEnd?.(),
         onVoiceActivity: setVoiceActive,
         onFallback: (reason) => {
           stopLive();

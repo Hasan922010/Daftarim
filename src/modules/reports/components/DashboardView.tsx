@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Package, RotateCcw, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, History, Package, RotateCcw, TrendingUp, Wallet } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useAuthStore } from '@/modules/auth';
 import { undoManager } from '@/modules/ledger';
@@ -8,6 +8,7 @@ import { formatCurrency } from '@/shared/lib/format';
 import { localize } from '@/shared/lib/i18n';
 import { Badge, Button, Card, useToast } from '@/shared/ui/primitives';
 import { analyticsService, type DashboardSummary } from '../analytics.service';
+import { HistoryModal } from './HistoryModal';
 
 export function DashboardView({
   refreshKey,
@@ -19,6 +20,7 @@ export function DashboardView({
   onDataChanged: () => void;
 }) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const role = useAuthStore((s) => s.profile?.role ?? 'owner');
   const script = useSettingsStore((s) => s.settings.script);
   const { showToast } = useToast();
@@ -48,10 +50,16 @@ export function DashboardView({
           </p>
         </div>
         {role === 'owner' && (
-          <Button size="sm" variant="secondary" onClick={() => void handleUndo()}>
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            {L('Undo')}
-          </Button>
+          <div className="flex gap-1.5">
+            <Button size="sm" variant="secondary" onClick={() => setHistoryOpen(true)}>
+              <History className="h-4 w-4" aria-hidden="true" />
+              {L('Tarix')}
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => void handleUndo()}>
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              {L('Undo')}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -91,6 +99,12 @@ export function DashboardView({
           </p>
           {summary.supplierDebtUSD > 0 && (
             <p className="text-xs text-rose-500">+ {formatCurrency(summary.supplierDebtUSD, 'USD')}</p>
+          )}
+          {(summary.supplierAdvanceUZS > 0 || summary.supplierAdvanceUSD > 0) && (
+            <p className="mt-0.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+              {L('Avans')}: {formatCurrency(summary.supplierAdvanceUZS, 'UZS')}
+              {summary.supplierAdvanceUSD > 0 ? ` + ${formatCurrency(summary.supplierAdvanceUSD, 'USD')}` : ''}
+            </p>
           )}
         </Card>
 
@@ -143,6 +157,7 @@ export function DashboardView({
           </div>
         </Card>
       )}
+      <HistoryModal open={historyOpen} refreshKey={refreshKey} onClose={() => setHistoryOpen(false)} />
     </div>
   );
 }

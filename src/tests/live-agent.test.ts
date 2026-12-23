@@ -127,6 +127,29 @@ describe('Real-Time Live Client & ConfirmationGate', () => {
     );
     expect(outcomes.at(-1)?.status).toBe('needs_confirmation');
     expect((await ledgerService.getEntityBalances('customer', ali.id)).UZS).toBe(50000);
+
+    // 4. get_customer_info returns transaction dates/history & turnComplete triggers onTurnEnd
+    const onTurnEnd = vi.fn();
+    await handleLiveServerMessage(
+      {
+        serverContent: { turnComplete: true },
+        toolCall: {
+          functionCalls: [{ id: 'c3', name: 'get_customer_info', args: { customerId: ali.id } }],
+        },
+      },
+      {
+        shopName: 'Baraka',
+        role: 'owner',
+        usdRate: 12_850,
+        engine: { enqueuePcm24k, interrupt },
+        sendJson,
+        onOutcome: (o) => outcomes.push(o),
+        onTurnEnd,
+      }
+    );
+    expect(onTurnEnd).toHaveBeenCalledTimes(1);
+    expect(outcomes.at(-1)?.reply).toContain('Tarix:');
+    expect(outcomes.at(-1)?.reply).toMatch(/\d{4}-\d{2}-\d{2}: nasiya/);
   });
 
   it('sends setup + mic chunks and tears down engine + socket on destroy()', async () => {

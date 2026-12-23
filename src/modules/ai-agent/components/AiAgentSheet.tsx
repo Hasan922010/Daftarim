@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Sparkles, X } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import { analyticsService } from '@/modules/reports';
@@ -42,9 +42,30 @@ export function AiAgentSheet({
   const profile = useAuthStore((s) => s.profile);
   const settings = useSettingsStore((s) => s.settings);
   const shopName = profile?.shopName ?? settings.shopName;
+  const activeTurnRef = useRef<'user' | 'assistant' | null>(null);
 
   const pushMessage = useCallback((role: 'user' | 'assistant', text: string) => {
+    activeTurnRef.current = null;
     setMessages((prev) => [...prev.slice(-14), { id: newId(), role, text, createdAt: nowIso() }]);
+  }, []);
+
+  const appendTranscript = useCallback((role: 'user' | 'assistant', chunk: string) => {
+    const clean = chunk.trim();
+    if (!clean) return;
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (activeTurnRef.current === role && last && last.role === role) {
+        const needsSpace = last.text.length > 0 && !/^[.,!?;:)\]]/.test(clean);
+        const updated = { ...last, text: `${last.text}${needsSpace ? ' ' : ''}${clean}` };
+        return [...prev.slice(0, -1), updated];
+      }
+      activeTurnRef.current = role;
+      return [...prev.slice(-14), { id: newId(), role, text: clean, createdAt: nowIso() }];
+    });
+  }, []);
+
+  const endTranscriptTurn = useCallback(() => {
+    activeTurnRef.current = null;
   }, []);
 
   const applyLiveOutcome = useCallback(
@@ -64,8 +85,8 @@ export function AiAgentSheet({
     [onDataChanged, onNavigate, pushMessage]
   );
 
-  const onAssistantMsg = useCallback((txt: string) => pushMessage('assistant', txt), [pushMessage]);
-  const onUserMsg = useCallback((txt: string) => pushMessage('user', txt), [pushMessage]);
+  const onAssistantMsg = useCallback((txt: string) => appendTranscript('assistant', txt), [appendTranscript]);
+  const onUserMsg = useCallback((txt: string) => appendTranscript('user', txt), [appendTranscript]);
 
   const { liveActive, voiceActive, liveRef, stopLive, toggleLive } = useLiveVoice({
     open,
@@ -76,6 +97,7 @@ export function AiAgentSheet({
     setSpeechStatus,
     onMessage: onAssistantMsg,
     onUserMessage: onUserMsg,
+    onTurnEnd: endTranscriptTurn,
     onOutcome: applyLiveOutcome,
   });
 

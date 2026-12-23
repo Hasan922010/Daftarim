@@ -4,7 +4,7 @@ import { authService, useAuthStore } from '@/modules/auth';
 import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
 import { ledgerService, undoManager } from '@/modules/ledger';
-import { backupService } from '@/modules/reports';
+import { analyticsService, backupService } from '@/modules/reports';
 import { salesService } from '@/modules/sales';
 import { supplierService } from '@/modules/suppliers';
 import { db } from '@/shared/db/database';
@@ -194,5 +194,40 @@ describe('Inventory Stock-In, Atomic Sales & Undo safety', () => {
     await backupService.importJson(json);
     expect(await db.auditLogs.count()).toBe(0);
     expect(localDateKey(new Date(2026, 11, 23, 0, 30, 0))).toBe('2026-12-23');
+  });
+
+  it('tracks supplier prepayment (advance) and deducts subsequent stock-in from it', async () => {
+    const supplier = await supplierService.create({ name: 'Avans Firma' });
+    const product = await inventoryService.createProduct({
+      name: 'Un',
+      unit: 'qop',
+      costPrice: 200000,
+      salePrice: 240000,
+      stockQty: 0,
+      minStockQty: 2,
+      currency: 'UZS',
+    });
+
+    await ledgerService.recordPayment({
+      entityType: 'supplier',
+      entityId: supplier.id,
+      amount: 1000000,
+      currency: 'UZS',
+      sourceType: 'manual',
+      note: 'Oldindan avans',
+    });
+    expect((await ledgerService.getEntityBalances('supplier', supplier.id)).UZS).toBe(-1000000);
+
+    await inventoryService.stockIn({
+      supplierId: supplier.id,
+      items: [{ productId: product.id, quantity: 3, unitCost: 200000 }],
+      currency: 'UZS',
+      paymentMethod: 'debt',
+    });
+    expect((await ledgerService.getEntityBalances('supplier', supplier.id)).UZS).toBe(-400000);
+
+    const summary = await analyticsService.getDashboardSummary();
+    expect(summary.supplierAdvanceUZS).toBe(400000);
+    expect(summary.supplierDebtUZS).toBe(0);
   });
 });

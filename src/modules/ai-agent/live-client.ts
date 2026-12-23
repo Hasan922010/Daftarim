@@ -60,10 +60,12 @@ export async function handleLiveServerMessage(
     onOutcome: (outcome: AgentOutcome) => void;
     onUserText?: (text: string) => void;
     onAssistantText?: (text: string) => void;
+    onTurnEnd?: () => void;
   }
 ): Promise<void> {
   if (msg.serverContent?.interrupted) {
     deps.engine.interrupt();
+    deps.onTurnEnd?.();
   }
 
   const userTranscript = msg.serverContent?.inputTranscription?.text?.trim();
@@ -79,6 +81,10 @@ export async function handleLiveServerMessage(
     if (part.text?.trim()) {
       deps.onAssistantText?.(part.text.trim());
     }
+  }
+
+  if (msg.serverContent?.turnComplete) {
+    deps.onTurnEnd?.();
   }
 
   const calls = msg.toolCall?.functionCalls ?? [];
@@ -114,6 +120,7 @@ export async function createLiveSession(options: {
   onOutcome: (outcome: AgentOutcome) => void;
   onUserText?: (text: string) => void;
   onAssistantText?: (text: string) => void;
+  onTurnEnd?: () => void;
   onVoiceActivity?: (active: boolean, rms: number) => void;
   onFallback: (reason: string) => void;
   createSocket?: (url: string) => LiveSocketLike;
@@ -209,6 +216,7 @@ export async function createLiveSession(options: {
             onOutcome: options.onOutcome,
             onUserText: options.onUserText,
             onAssistantText: options.onAssistantText,
+            onTurnEnd: options.onTurnEnd,
           });
         } catch {
           // Ignore malformed upstream frames.
