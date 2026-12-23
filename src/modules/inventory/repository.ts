@@ -13,10 +13,11 @@ export const inventoryRepository = {
   },
 
   async listStockIns(limit = 50): Promise<StockInRecord[]> {
-    const all = await db.stockIns.toArray();
-    return all
+    return db.stockIns
+      .orderBy('createdAt')
+      .reverse()
       .filter((s) => !s.deletedAt)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
+      .limit(limit)
+      .toArray();
   },
 };

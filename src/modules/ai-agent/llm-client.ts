@@ -45,9 +45,13 @@ export async function callOnlineLlm(
       .join(', ') || 'yoq'}.`,
   ].join('\n');
 
+  const secret = (import.meta.env.VITE_API_SECRET || '').trim();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (secret) headers['X-Api-Secret'] = secret;
+
   const res = await fetch(endpoint, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({
       systemPrompt: AI_SYSTEM_PROMPT,
       context: contextHint,

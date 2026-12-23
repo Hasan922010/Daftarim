@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { inventoryService, type ProductUnit } from '@/modules/inventory';
 import { formatCurrency } from '@/shared/lib/format';
-import { isLargeAmount, resolveProduct, resolveSupplier, type ToolHandler } from './shared';
+import { disambiguateProduct, isLargeAmount, resolveProduct, resolveSupplier, type ToolHandler } from './shared';
 
 const productUpsertSchema = z.object({
   productId: z.string().optional(),
@@ -53,19 +53,7 @@ export const createOrUpdateProductTool: ToolHandler = async (call) => {
   const args = productUpsertSchema.parse(call.args);
   const { product, candidates } = await resolveProduct(args.productId, args.productName);
   if (!product && candidates.length > 1) {
-    return {
-      status: 'needs_disambiguation',
-      reply: `"${args.productName}" bo'yicha bir nechta mahsulot topildi.`,
-      disambiguation: {
-        question: 'Qaysi mahsulot yangilansin?',
-        call,
-        options: candidates.map((p) => ({
-          id: p.id,
-          label: `${p.name} (${formatCurrency(p.salePrice, p.currency)})`,
-          patchArgs: { productId: p.id },
-        })),
-      },
-    };
+    return disambiguateProduct(call, args.productName, 'Qaysi mahsulot yangilansin?', candidates);
   }
   if (product) {
     const updated = await inventoryService.updateProduct(
@@ -116,15 +104,7 @@ export const deleteProductTool: ToolHandler = async (call, ctx) => {
   const { product, candidates } = await resolveProduct(id, name);
   if (!product) {
     if (candidates.length > 1) {
-      return {
-        status: 'needs_disambiguation',
-        reply: `"${name}" bo'yicha bir nechta mahsulot topildi.`,
-        disambiguation: {
-          question: "Qaysi mahsulot o'chirilsin?",
-          call,
-          options: candidates.map((p) => ({ id: p.id, label: p.name, patchArgs: { productId: p.id } })),
-        },
-      };
+      return disambiguateProduct(call, name, "Qaysi mahsulot o'chirilsin?", candidates);
     }
     return { status: 'error', reply: `Mahsulot topilmadi: ${name ?? ''}` };
   }

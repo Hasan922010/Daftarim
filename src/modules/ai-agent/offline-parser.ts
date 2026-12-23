@@ -75,7 +75,9 @@ function parseSingleClause(rawClause: string): ToolCall | null {
   const delCust = clause.match(/^(.+?)\s+mijoz\w*\s+o['‘’]?chir/i);
   if (delCust) return { name: 'delete_customer', args: { customerName: delCust[1].trim() } };
 
-  const createProd = clause.match(/(?:yangi mahsulot|mahsulot qo['‘’]?sh)\s+([A-Za-zO'‘’Gʻʻʼ\-]+)/i);
+  const createProd = clause.match(
+    /(?:yangi mahsulot|mahsulot qo['‘’]?sh)\s+(.+?)(?=\s+(?:sotuv|narxi|kirim|tannarx|qoldiq|soni)\b|,|$)/i
+  );
   if (createProd) {
     const saleMatch = clause.match(/(?:sotuv(?:\s+narxi)?|narxi)\s+([^\s,]+(?:\s*(?:ming|mln|million|dollar|\$))?)/i);
     const costMatch = clause.match(/(?:kirim(?:\s+narxi)?|tannarx\w*)\s+([^\s,]+(?:\s*(?:ming|mln|million|dollar|\$))?)/i);
@@ -100,7 +102,12 @@ function parseSingleClause(rawClause: string): ToolCall | null {
   const updPrice = clause.match(/^(.+?)\s+(?:sotuv\s+)?narx\w*\s+(.+?)\s*(?:ga\s+)?(?:qil|o['‘’]?zgartir|tushir|ko['‘’]?tar)/i);
   if (updPrice) {
     const amt = parseUzbekAmount(updPrice[2]);
-    if (amt) return { name: 'create_or_update_product', args: { productName: updPrice[1].trim(), salePrice: amt.amount } };
+    if (amt) {
+      return {
+        name: 'create_or_update_product',
+        args: { productName: updPrice[1].trim(), salePrice: amt.amount, currency: amt.currency },
+      };
+    }
   }
 
   const createSupp = clause.match(/(?:yangi firma|yetkazib beruvchi qo['‘’]?sh)\s+([A-Za-zO'‘’Gʻʻʼ\-\s]{2,40})/i);

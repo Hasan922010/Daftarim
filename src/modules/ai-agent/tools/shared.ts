@@ -1,6 +1,7 @@
 import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
 import { supplierService } from '@/modules/suppliers';
+import { formatCurrency } from '@/shared/lib/format';
 import type { Currency, UserRole } from '@/shared/types/common';
 import type { AgentOutcome, ToolCall } from '../types';
 
@@ -89,6 +90,28 @@ export function disambiguateCustomer(
         id: c.id,
         label: `${c.name}${c.alias ? ` (${c.alias})` : ''}`,
         patchArgs: { customerId: c.id },
+      })),
+    },
+  };
+}
+
+export function disambiguateProduct(
+  call: ToolCall,
+  queryName: string | undefined,
+  question: string,
+  candidates: Array<{ id: string; name: string; salePrice: number; currency: Currency }>,
+  buildPatch?: (productId: string) => Record<string, unknown>
+): AgentOutcome {
+  return {
+    status: 'needs_disambiguation',
+    reply: `"${queryName ?? ''}" bo'yicha bir nechta mahsulot topildi.`,
+    disambiguation: {
+      question,
+      call,
+      options: candidates.map((p) => ({
+        id: p.id,
+        label: `${p.name} (${formatCurrency(p.salePrice, p.currency)})`,
+        patchArgs: buildPatch ? buildPatch(p.id) : { productId: p.id },
       })),
     },
   };

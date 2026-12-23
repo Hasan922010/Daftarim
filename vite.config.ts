@@ -5,16 +5,16 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { handleAiAgentRequest } from './server/ai-proxy.mjs';
 
-function localAiProxyPlugin(): Plugin {
+function localAiProxyPlugin(mode: string): Plugin {
   const rootDir = new URL('.', import.meta.url).pathname;
   const middleware: Connect.NextHandleFunction = async (req, res, next) => {
     const reqAny = req as unknown as { url?: string; method?: string };
     const pathname = reqAny.url?.split('?')[0];
     if (pathname !== '/api/ai-agent' || reqAny.method !== 'POST') return next();
-    const env = loadEnv('production', rootDir, '');
+    const env = loadEnv(mode, rootDir, '');
     await handleAiAgentRequest(req, res, {
       apiKey: env.GEMINI_API_KEY ?? '',
-      model: env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite',
+      model: env.GEMINI_MODEL || undefined,
     });
   };
   return {
@@ -28,9 +28,9 @@ function localAiProxyPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
-    localAiProxyPlugin(),
+    localAiProxyPlugin(mode),
     react(),
     tailwindcss(),
     VitePWA({
@@ -117,4 +117,4 @@ export default defineConfig({
       '@': new URL('./src', import.meta.url).pathname,
     },
   },
-});
+}));

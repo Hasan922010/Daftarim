@@ -41,6 +41,7 @@ export const OWNER_ONLY_TOOLS = new Set<AiToolName>([
   'delete_supplier',
   'export_report',
   'get_analytics',
+  'undo_last_action',
 ]);
 
 export const TOOL_HANDLERS: Record<AiToolName, ToolHandler> = {

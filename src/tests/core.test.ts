@@ -36,9 +36,10 @@ describe('PIN hashing security & role switch', () => {
     await expect(hashPin('123')).rejects.toThrow();
 
     await useAuthStore.getState().setup('Baraka', '123456');
-    await useAuthStore.getState().switchRole('staff');
+    await useAuthStore.getState().setStaffPin('654321');
+    expect((await useAuthStore.getState().unlock('654321'))).toBe(true);
     expect(useAuthStore.getState().profile?.role).toBe('staff');
-    expect(await useAuthStore.getState().switchRole('owner', '000000')).toBe(false);
+    expect(await useAuthStore.getState().switchRole('owner', '654321')).toBe(false);
     expect(await useAuthStore.getState().switchRole('owner', '123456')).toBe(true);
     expect((await authService.getProfile())?.role).toBe('owner');
   });
@@ -140,10 +141,55 @@ describe('Inventory Stock-In, Atomic Sales & Undo safety', () => {
 
     await undoManager.undoLastAction();
     expect((await db.products.get(product.id))?.stockQty).toBe(10);
+
+    const p2 = await inventoryService.createProduct({
+      name: 'Choy',
+      unit: 'dona',
+      costPrice: 3000,
+      salePrice: 4500,
+      stockQty: 10,
+      minStockQty: 2,
+      currency: 'UZS',
+    });
+    const creditSale = await salesService.completeSale({
+      customerId: customer.id,
+      items: [{ productId: p2.id, quantity: 2 }],
+      discount: 0,
+      currency: 'UZS',
+      paymentMethod: 'debt',
+      paidCash: 0,
+      paidCard: 0,
+      debtAmount: 9000,
+    });
+    await ledgerService.recordPayment({
+      entityType: 'customer',
+      entityId: customer.id,
+      amount: 5000,
+      currency: 'UZS',
+      sourceType: 'manual',
+    });
+    await salesService.refundSale(creditSale.id);
+    expect((await ledgerService.getEntityBalances('customer', customer.id)).UZS).toBe(0);
   });
 
-  it('exports/restores backup cleanly and formats local dates', async () => {
+  it('exports/restores backup cleanly, rejects malformed rows, and formats local dates', async () => {
     await customerService.create({ name: 'Test Mijoz' });
+    await expect(
+      backupService.importJson(
+        JSON.stringify({
+          version: 1,
+          exportedAt: '2026-12-23T00:00:00Z',
+          customers: [],
+          suppliers: [],
+          products: [],
+          stockIns: [],
+          sales: [],
+          transactions: [{ id: 'bad', amount: 1000 }],
+        })
+      )
+    ).rejects.toThrow();
+    expect(await db.customers.count()).toBe(1);
+
     const { json } = await backupService.exportJson();
     await backupService.importJson(json);
     expect(await db.auditLogs.count()).toBe(0);

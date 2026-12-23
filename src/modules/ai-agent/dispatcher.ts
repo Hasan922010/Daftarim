@@ -1,3 +1,4 @@
+import { ZodError } from 'zod';
 import type { UserRole } from '@/shared/types/common';
 import { callOnlineLlm } from './llm-client';
 import { parseOfflineCommand } from './offline-parser';
@@ -26,12 +27,22 @@ export async function executeToolCall(
     args: stripNulls(rawCall.args) as Record<string, unknown>,
   };
 
-  return handler(call, {
-    shopName: options.shopName,
-    confirmed: Boolean(options.confirmed),
-    role,
-    usdRate: options.usdRate ?? 12_850,
-  });
+  try {
+    return await handler(call, {
+      shopName: options.shopName,
+      confirmed: Boolean(options.confirmed),
+      role,
+      usdRate: options.usdRate ?? 12_850,
+    });
+  } catch (err) {
+    if (err instanceof ZodError) {
+      return {
+        status: 'error',
+        reply: "Buyruq parametrlari noto'g'ri yoki to'liq emas. Qaytadan aniqroq ayting.",
+      };
+    }
+    throw err;
+  }
 }
 
 export async function runAgentPrompt(
@@ -73,14 +84,21 @@ export async function runAgentPrompt(
   const replies: string[] = [];
   let navigateTo: string | undefined;
 
-  for (const call of calls) {
-    const outcome = await executeToolCall(call, {
+  for (let i = 0; i < calls.length; i += 1) {
+    const outcome = await executeToolCall(calls[i], {
       shopName: options.shopName,
       role: options.role,
       usdRate: options.usdRate,
     });
     if (outcome.status === 'needs_confirmation' || outcome.status === 'needs_disambiguation') {
-      return outcome;
+      const prefix = replies.length > 0 ? `${replies.join(' ')} ` : '';
+      const remaining = calls.length - i - 1;
+      const suffix =
+        remaining > 0 ? ` (Keyingi ${remaining} ta amal tasdiqdan keyin alohida bajariladi.)` : '';
+      return {
+        ...outcome,
+        reply: `${prefix}${outcome.reply}${suffix}`,
+      };
     }
     if (outcome.navigateTo) navigateTo = outcome.navigateTo;
     replies.push(outcome.reply);

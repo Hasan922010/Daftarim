@@ -42,15 +42,42 @@ function getEnv() {
     apiKey: process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY || '',
     model: process.env.GEMINI_MODEL || fileEnv.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     port: Number(process.env.PORT || 4173),
+    apiSecret: (process.env.API_SECRET || fileEnv.API_SECRET || '').trim(),
+    allowedOrigin: (process.env.ALLOWED_ORIGIN || fileEnv.ALLOWED_ORIGIN || '').trim(),
   };
 }
 
-function setSecurityHeaders(res) {
+const rateBuckets = new Map();
+function isRateLimited(ip, limit = 30, windowMs = 60_000) {
+  const now = Date.now();
+  if (rateBuckets.size > 1000) {
+    for (const [k, v] of rateBuckets) {
+      if (now - v.start >= windowMs) rateBuckets.delete(k);
+    }
+  }
+  const bucket = rateBuckets.get(ip);
+  if (!bucket || now - bucket.start >= windowMs) {
+    rateBuckets.set(ip, { start: now, count: 1 });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > limit;
+}
+
+function rotateSyncLogIfLarge(maxBytes = 10_485_760) {
+  if (fs.existsSync(SYNC_FILE) && fs.statSync(SYNC_FILE).size >= maxBytes) {
+    fs.renameSync(SYNC_FILE, path.join(DATA_DIR, 'sync-log.prev.jsonl'));
+  }
+}
+
+function setSecurityHeaders(res, allowedOrigin) {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (allowedOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Api-Secret');
+  }
 }
 
 function serveStatic(reqPath, res) {
@@ -73,7 +100,8 @@ function serveStatic(reqPath, res) {
 
 export function createServer() {
   return http.createServer(async (req, res) => {
-    setSecurityHeaders(res);
+    const env = getEnv();
+    setSecurityHeaders(res, env.allowedOrigin);
     if (req.method === 'OPTIONS') {
       res.statusCode = 204;
       res.end();
@@ -87,9 +115,26 @@ export function createServer() {
       return;
     }
 
+    const isApiWrite =
+      (pathname === '/api/ai-agent' || pathname === '/api/sync') && req.method === 'POST';
+    if (isApiWrite) {
+      if (env.apiSecret && req.headers['x-api-secret'] !== env.apiSecret) {
+        res.statusCode = 401;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Unauthorized' }));
+        return;
+      }
+      const clientIp = req.socket?.remoteAddress || 'unknown';
+      if (isRateLimited(clientIp)) {
+        res.statusCode = 429;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Too many requests' }));
+        return;
+      }
+    }
+
     if (pathname === '/api/ai-agent' && req.method === 'POST') {
-      const { apiKey, model } = getEnv();
-      await handleAiAgentRequest(req, res, { apiKey, model });
+      await handleAiAgentRequest(req, res, { apiKey: env.apiKey, model: env.model });
       return;
     }
 
@@ -99,6 +144,7 @@ export function createServer() {
         const items = Array.isArray(body.items) ? body.items : [];
         fs.mkdirSync(DATA_DIR, { recursive: true });
         if (items.length > 0) {
+          rotateSyncLogIfLarge();
           const lines = items.map((item) => JSON.stringify(item)).join('\n') + '\n';
           fs.appendFileSync(SYNC_FILE, lines, 'utf8');
         }

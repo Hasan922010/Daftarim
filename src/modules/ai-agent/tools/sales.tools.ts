@@ -3,7 +3,7 @@ import { customerService } from '@/modules/customers';
 import { ledgerService } from '@/modules/ledger';
 import { salesService } from '@/modules/sales';
 import { formatCurrency } from '@/shared/lib/format';
-import { disambiguateCustomer, isLargeAmount, resolveCustomer, resolveProduct, type ToolHandler } from './shared';
+import { disambiguateCustomer, disambiguateProduct, isLargeAmount, resolveCustomer, resolveProduct, type ToolHandler } from './shared';
 
 const saleSchema = z.object({
   customerId: z.string().optional(),
@@ -28,6 +28,15 @@ const saleSchema = z.object({
 
 export const createSaleTool: ToolHandler = async (call, ctx) => {
   const args = saleSchema.parse(call.args);
+  if (
+    ctx.role === 'staff' &&
+    (args.discount > 0 || args.items.some((i) => i.unitPrice !== undefined))
+  ) {
+    return {
+      status: 'error',
+      reply: "Sotuvchi rejimida narx o'zgartirish yoki chegirma berish mumkin emas.",
+    };
+  }
   let resolvedCustomerId = args.customerId;
   let resolvedCustomerName = args.customerName;
 
@@ -47,52 +56,53 @@ export const createSaleTool: ToolHandler = async (call, ctx) => {
   }
 
   const saleItems: Array<{ productId: string; quantity: number; unitPrice?: number }> = [];
-  let currency: 'UZS' | 'USD' = 'UZS';
+  let currency: 'UZS' | 'USD' | undefined;
   let estimatedTotal = 0;
 
   for (const item of args.items) {
     const { product, candidates } = await resolveProduct(item.productId, item.productName);
     if (!product) {
       if (candidates.length > 1) {
-        return {
-          status: 'needs_disambiguation',
-          reply: `"${item.productName}" bo'yicha bir nechta mahsulot topildi.`,
-          disambiguation: {
-            question: 'Qaysi mahsulot nazarda tutildi?',
-            call,
-            options: candidates.map((p) => ({
-              id: p.id,
-              label: `${p.name} (${formatCurrency(p.salePrice, p.currency)})`,
-              patchArgs: {
-                items: args.items.map((x) =>
-                  x.productName === item.productName ? { ...x, productId: p.id } : x
-                ),
-              },
-            })),
-          },
-        };
+        return disambiguateProduct(
+          call,
+          item.productName,
+          'Qaysi mahsulot nazarda tutildi?',
+          candidates,
+          (productId) => ({
+            items: args.items.map((x) =>
+              x.productName === item.productName ? { ...x, productId } : x
+            ),
+          })
+        );
       }
       return { status: 'error', reply: `Mahsulot topilmadi: ${item.productName ?? 'noma’lum'}` };
+    }
+    if (currency && product.currency !== currency) {
+      return {
+        status: 'error',
+        reply: "Bitta sotuvda har xil valyutadagi mahsulotlarni aralashtirib bo'lmaydi.",
+      };
     }
     currency = product.currency;
     estimatedTotal += (item.unitPrice ?? product.salePrice) * item.quantity;
     saleItems.push({ productId: product.id, quantity: item.quantity, unitPrice: item.unitPrice });
   }
 
+  const resolvedCurrency = currency ?? 'UZS';
   const netTotal = Math.max(0, estimatedTotal - args.discount);
-  const exceedsLarge = isLargeAmount(netTotal, currency, ctx.usdRate);
+  const exceedsLarge = isLargeAmount(netTotal, resolvedCurrency, ctx.usdRate);
 
   if (!ctx.confirmed && args.paymentMethod === 'debt' && resolvedCustomerId) {
     const cust = await customerService.getById(resolvedCustomerId);
     const bal = await ledgerService.getEntityBalances('customer', resolvedCustomerId);
-    const limit = currency === 'UZS' ? cust?.creditLimitUZS : cust?.creditLimitUSD;
-    if (limit !== undefined && limit > 0 && bal[currency] + netTotal > limit) {
+    const limit = resolvedCurrency === 'UZS' ? cust?.creditLimitUZS : cust?.creditLimitUSD;
+    if (limit !== undefined && limit > 0 && bal[resolvedCurrency] + netTotal > limit) {
       return {
         status: 'needs_confirmation',
         reply: `${cust?.name} kredit limitidan oshmoqda. Sotuvni tasdiqlaysizmi?`,
         confirmation: {
           title: 'Kredit limiti ogohlantirishi',
-          message: `${cust?.name} ga ${formatCurrency(netTotal, currency)} nasiya sotuv yozilsinmi?`,
+          message: `${cust?.name} ga ${formatCurrency(netTotal, resolvedCurrency)} nasiya sotuv yozilsinmi?`,
           tone: 'warning',
           call,
         },
@@ -103,10 +113,10 @@ export const createSaleTool: ToolHandler = async (call, ctx) => {
   if (!ctx.confirmed && exceedsLarge) {
     return {
       status: 'needs_confirmation',
-      reply: `Katta sotuv summasi (${formatCurrency(netTotal, currency)}). Tasdiqlaysizmi?`,
+      reply: `Katta sotuv summasi (${formatCurrency(netTotal, resolvedCurrency)}). Tasdiqlaysizmi?`,
       confirmation: {
         title: 'Sotuvni tasdiqlash',
-        message: `${formatCurrency(netTotal, currency)} lik sotuv yakunlansinmi?`,
+        message: `${formatCurrency(netTotal, resolvedCurrency)} lik sotuv yakunlansinmi?`,
         tone: 'warning',
         call,
       },
@@ -118,7 +128,7 @@ export const createSaleTool: ToolHandler = async (call, ctx) => {
       customerId: resolvedCustomerId,
       items: saleItems,
       discount: args.discount,
-      currency,
+      currency: resolvedCurrency,
       paymentMethod: args.paymentMethod,
       paidCash: args.paymentMethod === 'cash' ? netTotal : (args.paidCash ?? 0),
       paidCard: args.paymentMethod === 'card' ? netTotal : (args.paidCard ?? 0),

@@ -14,10 +14,11 @@ import { Button, Card, Input, Modal, Select, useToast } from '@/shared/ui/primit
 
 export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => void }) {
   const { settings, update } = useSettingsStore();
-  const { profile, lock, switchRole } = useAuthStore();
+  const { profile, lock, switchRole, setStaffPin } = useAuthStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [staffPinInput, setStaffPinInput] = useState('');
   const { showToast } = useToast();
 
   const role = profile?.role ?? 'owner';
@@ -174,6 +175,53 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
               onChange={(e) => void update({ aiProxyUrl: e.target.value })}
               placeholder="https://.../functions/v1/ai-agent"
             />
+
+            <div className="space-y-2 border-t border-slate-200 pt-2 dark:border-slate-800">
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <Input
+                    label={L(
+                      profile?.staffPinHash
+                        ? "Sotuvchi PIN kodi (o'rnatilgan)"
+                        : 'Sotuvchi PIN kodi (alohida kirish)'
+                    )}
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="6 raqam"
+                    value={staffPinInput}
+                    onChange={(e) => setStaffPinInput(e.target.value)}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      await setStaffPin(staffPinInput);
+                      setStaffPinInput('');
+                      showToast(L('Sotuvchi PIN kodi saqlandi'), 'success');
+                    } catch (err) {
+                      showToast(err instanceof Error ? err.message : L("Xatolik yuz berdi"), 'error');
+                    }
+                  }}
+                >
+                  {L('Saqlash')}
+                </Button>
+                {profile?.staffPinHash && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      await setStaffPin(null);
+                      showToast(L("Sotuvchi PIN kodi o'chirildi"), 'info');
+                    }}
+                  >
+                    {L("O'chirish")}
+                  </Button>
+                )}
+              </div>
+            </div>
           </>
         ) : (
           <div className="space-y-2.5">

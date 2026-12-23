@@ -71,9 +71,12 @@ function MainShell() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
+      <main
+        role="status"
+        className="flex min-h-screen items-center justify-center text-sm text-slate-500"
+      >
         Yuklanmoqda...
-      </div>
+      </main>
     );
   }
 
@@ -100,7 +103,11 @@ function MainShell() {
               : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
           }`}
         >
-          {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+          {online ? (
+            <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
           {online ? L('Onlayn') : L('Oflayn')}
         </div>
       </header>
@@ -140,7 +147,7 @@ function MainShell() {
                   : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
               }`}
             >
-              <Icon className="h-5 w-5" />
+              <Icon className="h-5 w-5" aria-hidden="true" />
               <span>{L(label)}</span>
             </button>
           );

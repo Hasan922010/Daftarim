@@ -3,14 +3,21 @@ import { db } from '@/shared/db/database';
 import { nowIso, todayKey } from '@/shared/lib/format';
 import { saveFile } from '@/shared/lib/save-file';
 
-const namedRowSchema = z.object({ id: z.string().min(1), name: z.string().min(1) }).passthrough();
-const amountRowSchema = z
-  .object({ id: z.string().min(1), amount: z.number().nonnegative() })
-  .passthrough();
-const saleRowSchema = z
-  .object({ id: z.string().min(1), totalAmount: z.number().nonnegative() })
-  .passthrough();
-const baseRowSchema = z.object({ id: z.string().min(1) }).passthrough();
+const baseRowSchema = z.object({ id: z.string().min(1), createdAt: z.string().min(1) }).passthrough();
+const namedRowSchema = baseRowSchema.extend({ name: z.string().min(1) });
+const amountRowSchema = baseRowSchema.extend({
+  entityType: z.enum(['customer', 'supplier']),
+  entityId: z.string().min(1),
+  type: z.enum(['debt', 'payment', 'adjustment']),
+  amount: z.number().nonnegative(),
+  currency: z.enum(['UZS', 'USD']),
+});
+const saleRowSchema = baseRowSchema.extend({
+  currency: z.enum(['UZS', 'USD']),
+  totalAmount: z.number().nonnegative(),
+  status: z.enum(['completed', 'refunded']),
+  items: z.array(z.object({ productId: z.string().min(1), quantity: z.number().positive() }).passthrough()),
+});
 
 const backupPayloadSchema = z.object({
   version: z.literal(1),

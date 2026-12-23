@@ -65,13 +65,19 @@ export function AuthGate() {
   };
 
   const activePin = !initialized && step === 'confirm' ? confirmPin : pin;
+  const keyBtnClass =
+    'flex h-14 items-center justify-center rounded-2xl bg-slate-100 hover:bg-slate-200 active:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 dark:bg-slate-800 dark:hover:bg-slate-700 dark:focus-visible:ring-teal-400';
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-5 py-8 dark:bg-slate-950">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-5 py-8 dark:bg-slate-950">
       <div className="w-full max-w-sm space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col items-center text-center">
           <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-teal-700 text-white">
-            {initialized ? <Lock className="h-7 w-7" /> : <Store className="h-7 w-7" />}
+            {initialized ? (
+              <Lock className="h-7 w-7" aria-hidden="true" />
+            ) : (
+              <Store className="h-7 w-7" aria-hidden="true" />
+            )}
           </div>
           <h1 className="text-xl font-bold">
             {initialized
@@ -118,18 +124,30 @@ export function AuthGate() {
           </form>
         ) : (
           <div className="space-y-5">
-            <div className="flex justify-center gap-3">
+            <div
+              role="status"
+              aria-live="polite"
+              aria-label={`${activePin.length} / 6 raqam kiritildi`}
+              className="flex justify-center gap-3"
+            >
               {Array.from({ length: 6 }, (_, i) => (
                 <div
                   key={i}
-                  className={`h-3.5 w-3.5 rounded-full transition-colors ${
-                    i < activePin.length ? 'bg-teal-700 dark:bg-teal-400' : 'bg-slate-200 dark:bg-slate-700'
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 rounded-full border-2 transition-colors ${
+                    i < activePin.length
+                      ? 'border-teal-700 bg-teal-700 dark:border-teal-400 dark:bg-teal-400'
+                      : 'border-slate-500 bg-transparent dark:border-slate-400'
                   }`}
                 />
               ))}
             </div>
 
-            {error && <p className="text-center text-sm font-medium text-rose-600">{error}</p>}
+            {error && (
+              <p role="alert" className="text-center text-sm font-medium text-rose-600">
+                {error}
+              </p>
+            )}
 
             <div className="grid grid-cols-3 gap-3">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
@@ -137,7 +155,7 @@ export function AuthGate() {
                   key={d}
                   type="button"
                   onClick={() => void handleDigit(d)}
-                  className="flex h-14 items-center justify-center rounded-2xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700"
+                  className={`${keyBtnClass} text-xl font-semibold`}
                 >
                   {d}
                 </button>
@@ -146,7 +164,7 @@ export function AuthGate() {
               <button
                 type="button"
                 onClick={() => void handleDigit('0')}
-                className="flex h-14 items-center justify-center rounded-2xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700"
+                className={`${keyBtnClass} text-xl font-semibold`}
               >
                 0
               </button>
@@ -154,14 +172,14 @@ export function AuthGate() {
                 type="button"
                 onClick={handleBackspace}
                 aria-label="O'chirish"
-                className="flex h-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-700 hover:bg-slate-200 active:bg-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className={`${keyBtnClass} text-slate-700 dark:text-slate-200`}
               >
-                <Delete className="h-5 w-5" />
+                <Delete className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }

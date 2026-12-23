@@ -13,6 +13,7 @@ interface AuthState {
   unlock: (pin: string) => Promise<boolean>;
   lock: () => void;
   switchRole: (role: UserRole, pin?: string) => Promise<boolean>;
+  setStaffPin: (pin: string | null) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -45,11 +46,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!current) return false;
     if (current.role === 'staff' && role === 'owner') {
       if (!pin) return false;
-      const valid = await authService.unlockWithPin(pin);
+      const valid = await authService.verifyOwnerPin(pin);
       if (!valid) return false;
     }
     const profile = await authService.setRole(role);
     if (profile) set({ profile });
     return Boolean(profile);
+  },
+  setStaffPin: async (pin) => {
+    const profile = await authService.setStaffPin(pin);
+    if (profile) set({ profile });
   },
 }));

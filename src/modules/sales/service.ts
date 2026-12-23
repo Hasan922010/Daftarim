@@ -161,7 +161,7 @@ export const salesService = {
 
         for (const item of sale.items) {
           const p = await db.products.get(item.productId);
-          if (p) {
+          if (p && !p.deletedAt) {
             const restored = {
               ...touchSyncMeta(p),
               stockQty: Math.round((p.stockQty + item.quantity) * 1000) / 1000,
@@ -179,22 +179,25 @@ export const salesService = {
           const linked = await db.transactions.where('sourceId').equals(sale.id).toArray();
           for (const tx of linked) {
             if (!tx.deletedAt && tx.type === 'debt') {
-              const adj = {
-                ...createSyncMeta(),
-                id: newId(),
-                shopId: DEFAULT_SHOP_ID,
-                entityType: 'customer' as const,
-                entityId: sale.customerId,
-                type: 'adjustment' as const,
-                amount: sale.debtAmount,
-                currency: sale.currency,
-                sourceType: 'sale' as const,
-                sourceId: sale.id,
-                note: 'Sotuv qaytarildi (vozvrat)',
-                createdBy: actor,
-              };
-              await db.transactions.put(adj);
-              await enqueueSync(db.syncQueue, 'transactions', adj.id, 'upsert', adj);
+              const unpaid = Math.round((tx.remainingAmount ?? tx.amount) * 100) / 100;
+              if (unpaid > 0) {
+                const adj = {
+                  ...createSyncMeta(),
+                  id: newId(),
+                  shopId: DEFAULT_SHOP_ID,
+                  entityType: 'customer' as const,
+                  entityId: sale.customerId,
+                  type: 'adjustment' as const,
+                  amount: unpaid,
+                  currency: sale.currency,
+                  sourceType: 'sale' as const,
+                  sourceId: sale.id,
+                  note: 'Sotuv qaytarildi (vozvrat)',
+                  createdBy: actor,
+                };
+                await db.transactions.put(adj);
+                await enqueueSync(db.syncQueue, 'transactions', adj.id, 'upsert', adj);
+              }
 
               const closed = { ...touchSyncMeta(tx), remainingAmount: 0 };
               await db.transactions.put(closed);

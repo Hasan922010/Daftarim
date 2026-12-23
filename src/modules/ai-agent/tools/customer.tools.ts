@@ -15,8 +15,17 @@ const customerUpsertSchema = z.object({
   creditLimitUSD: z.number().nonnegative().optional(),
 });
 
-export const createOrUpdateCustomerTool: ToolHandler = async (call) => {
+export const createOrUpdateCustomerTool: ToolHandler = async (call, ctx) => {
   const args = customerUpsertSchema.parse(call.args);
+  if (
+    ctx.role === 'staff' &&
+    (args.creditLimitUZS !== undefined || args.creditLimitUSD !== undefined)
+  ) {
+    return {
+      status: 'error',
+      reply: "Sotuvchi rejimida mijozning kredit limitini o'zgartirish mumkin emas.",
+    };
+  }
   const { customer, candidates } = await resolveCustomer(args.customerId, args.customerName);
   if (!customer && candidates.length > 1) {
     return disambiguateCustomer(call, args.customerName, 'Qaysi mijoz yangilansin?', candidates);

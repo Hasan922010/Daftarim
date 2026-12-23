@@ -16,7 +16,13 @@ export async function readJsonBody(req, maxBytes = 262_144) {
     merged.set(c, offset);
     offset += c.length;
   }
-  return JSON.parse(new TextDecoder().decode(merged));
+  try {
+    return JSON.parse(new TextDecoder().decode(merged));
+  } catch {
+    const err = new Error('Invalid JSON payload');
+    err.statusCode = 400;
+    throw err;
+  }
 }
 
 export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3.5-flash-lite' }) {

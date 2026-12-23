@@ -39,6 +39,15 @@ describe('AI Parser, Dispatcher Gates & Role Guards', () => {
     expect(parseUzbekAmount('$25')).toEqual({ amount: 25, currency: 'USD' });
     expect(normalizeUzbekNumbers('ikki ta non ellik ming')).toBe('2 ta non 50 ming');
     expect(parseOfflineCommand("Ali 2 ta non nasiyaga oldi; Vali 50 ming qaytardi")).toHaveLength(2);
+    expect(parseOfflineCommand('yangi mahsulot Qora choy sotuv 15 ming')[0].args).toMatchObject({
+      productName: 'Qora choy',
+      salePrice: 15000,
+    });
+    expect(parseOfflineCommand('Non narxini 2 dollar qil')[0].args).toMatchObject({
+      productName: 'Non',
+      salePrice: 2,
+      currency: 'USD',
+    });
 
     const ali1 = await customerService.create({ name: 'Ali Toshmatov', creditLimitUZS: 10000 });
     await customerService.create({ name: 'Ali Karimov' });
@@ -89,6 +98,60 @@ describe('AI Parser, Dispatcher Gates & Role Guards', () => {
     );
     expect(staffDenied.status).toBe('error');
     expect(staffDenied.reply).toContain("do'kon egasi");
+
+    const staffUndoDenied = await executeToolCall(
+      { name: 'undo_last_action', args: {} },
+      { shopName: 'Baraka', role: 'staff' }
+    );
+    expect(staffUndoDenied.status).toBe('error');
+
+    const staffDiscountDenied = await executeToolCall(
+      {
+        name: 'create_sale',
+        args: { paymentMethod: 'cash', discount: 1000, items: [{ productName: 'Shakar', quantity: 1 }] },
+      },
+      { shopName: 'Baraka', role: 'staff' }
+    );
+    expect(staffDiscountDenied.status).toBe('error');
+
+    const staffLimitDenied = await executeToolCall(
+      {
+        name: 'create_or_update_customer',
+        args: { customerName: 'Sardor', creditLimitUZS: 500000 },
+      },
+      { shopName: 'Baraka', role: 'staff' }
+    );
+    expect(staffLimitDenied.status).toBe('error');
+
+    const badZodOutcome = await executeToolCall(
+      { name: 'add_debt', args: { customerName: 'Sardor', amount: -50 } },
+      { shopName: 'Baraka' }
+    );
+    expect(badZodOutcome.status).toBe('error');
+
+    await inventoryService.createProduct({
+      name: 'Kofe USD',
+      unit: 'dona',
+      costPrice: 5,
+      salePrice: 10,
+      stockQty: 10,
+      minStockQty: 1,
+      currency: 'USD',
+    });
+    const mixedCurrency = await executeToolCall(
+      {
+        name: 'create_sale',
+        args: {
+          paymentMethod: 'cash',
+          items: [
+            { productName: 'Shakar', quantity: 1 },
+            { productName: 'Kofe USD', quantity: 1 },
+          ],
+        },
+      },
+      { shopName: 'Baraka' }
+    );
+    expect(mixedCurrency.status).toBe('error');
 
     const nullArgsRes = await executeToolCall(
       { name: 'create_or_update_customer', args: { customerName: 'Karim', phone: null, alias: null } },
