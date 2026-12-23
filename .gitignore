@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Node / Vite / PWA
+node_modules/
+dist/
+dev-dist/
+.env.local
