@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { executeToolCall, parseOfflineCommand, parseUzbekAmount } from '@/modules/ai-agent';
+import { callOnlineLlm } from '@/modules/ai-agent/llm-client';
 import { authService, useAuthStore } from '@/modules/auth';
 import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
@@ -177,6 +178,24 @@ describe('AI Offline Parser, Dispatcher Gates & Backup/Date helpers', () => {
     await backupService.importJson(json);
     expect(await db.auditLogs.count()).toBe(0);
     expect(localDateKey(new Date(2026, 11, 23, 0, 30, 0))).toBe('2026-12-23');
+  });
+
+  it('calls default /api/ai-agent proxy when online and skips when offline', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(await callOnlineLlm('salom', { aiProxyUrl: '' })).toBeNull();
+
+    vi.stubGlobal('navigator', { onLine: true });
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ calls: [{ name: 'get_analytics', args: {} }], text: 'Tayyor' }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const res = await callOnlineLlm('bugungi savdo', { aiProxyUrl: '' });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/ai-agent', expect.objectContaining({ method: 'POST' }));
+    expect(res?.calls).toHaveLength(1);
+
+    vi.unstubAllGlobals();
   });
 });
 

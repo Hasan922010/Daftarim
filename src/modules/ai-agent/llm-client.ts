@@ -12,7 +12,8 @@ export async function callOnlineLlm(
   prompt: string,
   config: { aiProxyUrl: string }
 ): Promise<LlmResponse | null> {
-  if (!navigator.onLine || !config.aiProxyUrl) return null;
+  if (!navigator.onLine) return null;
+  const endpoint = config.aiProxyUrl.trim() || '/api/ai-agent';
 
   const [customers, products] = await Promise.all([
     customerService.list(),
@@ -27,7 +28,7 @@ export async function callOnlineLlm(
     .map((p) => `${p.name} [${p.salePrice} ${p.currency}, qoldiq:${p.stockQty}] (${p.id})`)
     .join(', ')}.`;
 
-  const res = await fetch(config.aiProxyUrl, {
+  const res = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
