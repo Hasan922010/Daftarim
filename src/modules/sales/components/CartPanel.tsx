@@ -115,25 +115,28 @@ export function CartPanel({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                aria-label={`${item.product.name} miqdorini kamaytirish`}
                 onClick={() => setQty(item.product.id, item.quantity - 1)}
                 className="flex h-9 w-9 items-center justify-center rounded-lg bg-white shadow-sm dark:bg-slate-700"
               >
-                <Minus className="h-4 w-4" />
+                <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
               <span className="w-7 text-center text-sm font-semibold">{item.quantity}</span>
               <button
                 type="button"
+                aria-label={`${item.product.name} miqdorini ko'paytirish`}
                 onClick={() => setQty(item.product.id, item.quantity + 1)}
                 className="flex h-9 w-9 items-center justify-center rounded-lg bg-white shadow-sm dark:bg-slate-700"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
               <button
                 type="button"
+                aria-label={`${item.product.name} ni savatdan olib tashlash`}
                 onClick={() => removeItem(item.product.id)}
                 className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-600"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </div>

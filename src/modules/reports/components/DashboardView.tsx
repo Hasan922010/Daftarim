@@ -47,10 +47,12 @@ export function DashboardView({
             {L('Bugungi savdo va qarzlar xulosasi')}
           </p>
         </div>
-        <Button size="sm" variant="secondary" onClick={() => void handleUndo()}>
-          <RotateCcw className="h-4 w-4" />
-          {L('Undo')}
-        </Button>
+        {role === 'owner' && (
+          <Button size="sm" variant="secondary" onClick={() => void handleUndo()}>
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            {L('Undo')}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3">

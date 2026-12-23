@@ -139,8 +139,16 @@ export class LocalSttAdapter implements SttProvider {
               speechDetected = true;
               controls.onSpeech?.();
             }
-            if (ev.type === 'commit') transcript = appendWords(transcript, ev.words);
-            else if (ev.type === 'replace') transcript = appendWords('', ev.words);
+            if (ev.type === 'commit') {
+              transcript = appendWords(transcript, ev.words);
+              controls.onPartial?.(transcript.trim());
+            } else if (ev.type === 'replace') {
+              transcript = appendWords('', ev.words);
+              controls.onPartial?.(transcript.trim());
+            } else if (ev.type === 'partial') {
+              const live = appendWords(transcript, words).trim();
+              if (live) controls.onPartial?.(live);
+            }
           }
         } else if (data.type === 'done') {
           cleanup();

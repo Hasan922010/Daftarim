@@ -1,8 +1,8 @@
 import { ZodError } from 'zod';
 import type { UserRole } from '@/shared/types/common';
-import { callOnlineLlm } from './llm-client';
+import { callOnlineLlm, type LlmAttachment, type LlmHistoryItem } from './llm-client';
 import { parseOfflineCommand } from './offline-parser';
-import { OWNER_ONLY_TOOLS, stripNulls, TOOL_HANDLERS } from './tools';
+import { OWNER_ONLY_TOOLS, READ_ONLY_TOOLS, stripNulls, TOOL_HANDLERS } from './tools';
 import type { AgentOutcome, ToolCall } from './types';
 
 export async function executeToolCall(
@@ -47,18 +47,27 @@ export async function executeToolCall(
 
 export async function runAgentPrompt(
   prompt: string,
-  options: { shopName: string; aiProxyUrl: string; role?: UserRole; usdRate?: number }
+  options: {
+    shopName: string;
+    aiProxyUrl: string;
+    role?: UserRole;
+    usdRate?: number;
+    history?: LlmHistoryItem[];
+    image?: LlmAttachment;
+  }
 ): Promise<AgentOutcome> {
   const trimmed = prompt.trim();
-  if (!trimmed) return { status: 'error', reply: 'Buyruq matni kiritilmadi.' };
+  if (!trimmed && !options.image) return { status: 'error', reply: 'Buyruq matni kiritilmadi.' };
 
   let calls: ToolCall[] = [];
   let llmText: string | undefined;
   let llmError: string | undefined;
+  let fromOnline = false;
 
   try {
-    const llm = await callOnlineLlm(trimmed, options);
+    const llm = await callOnlineLlm(trimmed || 'Ushbu rasm/nakladnoyni tahlil qil', options);
     if (llm) {
+      fromOnline = true;
       calls = llm.calls;
       llmText = llm.text;
     }
@@ -66,7 +75,7 @@ export async function runAgentPrompt(
     llmError = err instanceof Error ? err.message : 'AI ulanish xatoligi';
   }
 
-  if (calls.length === 0) {
+  if (calls.length === 0 && trimmed) {
     calls = parseOfflineCommand(trimmed);
   }
 
@@ -82,6 +91,7 @@ export async function runAgentPrompt(
   }
 
   const replies: string[] = [];
+  const readResults: Array<{ call: ToolCall; reply: string }> = [];
   let navigateTo: string | undefined;
 
   for (let i = 0; i < calls.length; i += 1) {
@@ -102,6 +112,56 @@ export async function runAgentPrompt(
     }
     if (outcome.navigateTo) navigateTo = outcome.navigateTo;
     replies.push(outcome.reply);
+    if (READ_ONLY_TOOLS.has(calls[i].name)) {
+      readResults.push({ call: calls[i], reply: outcome.reply });
+    }
+  }
+
+  // Allow a single follow-up agent turn when online LLM ran read-only tools without final text.
+  if (fromOnline && !llmText && readResults.length === calls.length && readResults.length > 0) {
+    try {
+      const contents = [
+        ...(options.history ?? [])
+          .filter((h) => h.text.trim())
+          .slice(-6)
+          .map((h) => ({ role: h.role === 'assistant' ? 'model' : 'user', parts: [{ text: h.text }] })),
+        { role: 'user', parts: [{ text: trimmed }] },
+        {
+          role: 'model',
+          parts: readResults.map((r) => ({ functionCall: { name: r.call.name, args: r.call.args } })),
+        },
+        {
+          role: 'user',
+          parts: readResults.map((r) => ({
+            functionResponse: { name: r.call.name, response: { result: r.reply } },
+          })),
+        },
+      ];
+      const followUp = await callOnlineLlm(trimmed, { ...options, image: undefined, contents });
+      if (followUp) {
+        const nextCalls = followUp.calls.filter((c) => !READ_ONLY_TOOLS.has(c.name));
+        if (nextCalls.length > 0) {
+          for (const call of nextCalls) {
+            const out = await executeToolCall(call, {
+              shopName: options.shopName,
+              role: options.role,
+              usdRate: options.usdRate,
+            });
+            if (out.status === 'needs_confirmation' || out.status === 'needs_disambiguation') {
+              return out;
+            }
+            if (out.navigateTo) navigateTo = out.navigateTo;
+            replies.push(out.reply);
+          }
+          return { status: 'done', reply: replies.join(' '), navigateTo };
+        }
+        if (followUp.text) {
+          return { status: 'done', reply: followUp.text, navigateTo };
+        }
+      }
+    } catch {
+      // Fall back to already collected tool replies.
+    }
   }
 
   return {

@@ -63,32 +63,39 @@ export function PosView({
           description="Avval Ombor bo'limidan mahsulot qo'shing."
         />
       ) : (
-        <div className="grid grid-cols-2 gap-2.5">
-          {filteredProducts.slice(0, 12).map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => {
-                try {
-                  addProduct(p);
-                } catch (err) {
-                  showToast(err instanceof Error ? err.message : 'Xatolik', 'error');
-                }
-              }}
-              className="flex min-h-[76px] flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left transition-transform active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900"
-            >
-              <span className="line-clamp-2 text-sm font-semibold">{p.name}</span>
-              <div className="mt-1.5 flex items-center justify-between gap-1 text-xs">
-                <span className="font-bold text-teal-700 dark:text-teal-400">
-                  {formatCurrency(p.salePrice, p.currency)}
-                </span>
-                <span className={p.stockQty <= p.minStockQty ? 'text-rose-600' : 'text-slate-500'}>
-                  {p.stockQty} {p.unit}
-                </span>
-              </div>
-            </button>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-2.5">
+            {filteredProducts.slice(0, 12).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  try {
+                    addProduct(p);
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'Xatolik', 'error');
+                  }
+                }}
+                className="flex min-h-[76px] flex-col justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left transition-transform active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900"
+              >
+                <span className="line-clamp-2 text-sm font-semibold">{p.name}</span>
+                <div className="mt-1.5 flex items-center justify-between gap-1 text-xs">
+                  <span className="font-bold text-teal-700 dark:text-teal-400">
+                    {formatCurrency(p.salePrice, p.currency)}
+                  </span>
+                  <span className={p.stockQty <= p.minStockQty ? 'text-rose-600' : 'text-slate-500'}>
+                    {p.stockQty} {p.unit}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+          {filteredProducts.length > 12 && (
+            <p className="text-center text-xs text-slate-500">
+              {filteredProducts.length} ta mahsulotdan 12 tasi ko'rsatildi — qolganlari uchun qidiruvdan foydalaning.
+            </p>
+          )}
+        </>
       )}
 
       <CartPanel customers={customers} role={role} onDataChanged={onDataChanged} />
@@ -114,6 +121,7 @@ export function PosView({
                 {role === 'owner' && s.status === 'completed' && (
                   <button
                     type="button"
+                    aria-label="Sotuvni qaytarish"
                     title="Qaytarish"
                     onClick={async () => {
                       await salesService.refundSale(s.id);
@@ -122,7 +130,7 @@ export function PosView({
                     }}
                     className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    <RotateCcw className="h-4 w-4" />
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
               </div>

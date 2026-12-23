@@ -1,7 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  callOnlineLlm,
   executeToolCall,
   normalizeUzbekNumbers,
   parseOfflineCommand,
@@ -19,6 +18,7 @@ import {
 } from '@/modules/speech';
 import { db } from '@/shared/db/database';
 import { flushSyncQueue } from '@/shared/db/sync-queue';
+import { normalizeUzbekText } from '@/shared/lib/i18n';
 
 beforeEach(async () => {
   await Promise.all([
@@ -175,21 +175,81 @@ describe('AI Parser, Dispatcher Gates & Role Guards', () => {
     vi.unstubAllGlobals();
   });
 
-  it('calls default /api/ai-agent proxy and surfaces proxy error when offline parser has no match', async () => {
+  it('calls /api/ai-agent with role-filtered tools, prioritized context, history & multi-step loop', async () => {
     vi.stubGlobal('navigator', { onLine: true });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
     const errRes = await runAgentPrompt('salom nima gaplar', { shopName: 'Baraka', aiProxyUrl: '' });
     expect(errRes.status).toBe('error');
     expect(errRes.reply).toContain('401');
 
-    const fetchSpy = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ calls: [{ name: 'get_analytics', args: {} }], text: 'Tayyor' }),
+    // Create 65 products and ensure #65 ("Zira") is prioritized when named in prompt
+    for (let i = 1; i <= 64; i += 1) {
+      await inventoryService.createProduct({
+        name: `Mahsulot ${String(i).padStart(2, '0')}`,
+        unit: 'dona',
+        costPrice: 1000,
+        salePrice: 2000,
+        stockQty: 10,
+        minStockQty: 2,
+        currency: 'UZS',
+      });
+    }
+    await inventoryService.createProduct({
+      name: 'Zira',
+      unit: 'kg',
+      costPrice: 20000,
+      salePrice: 30000,
+      stockQty: 1,
+      minStockQty: 5,
+      currency: 'UZS',
     });
+
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ calls: [{ name: 'get_low_stock', args: {} }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ calls: [], text: 'Zira kam qolgan (1 kg).' }),
+      });
     vi.stubGlobal('fetch', fetchSpy);
-    const res = await callOnlineLlm('bugungi savdo', { aiProxyUrl: '' });
-    expect(fetchSpy).toHaveBeenCalledWith('/api/ai-agent', expect.objectContaining({ method: 'POST' }));
-    expect(res?.calls).toHaveLength(1);
+
+    const loopRes = await runAgentPrompt('Zira kammi?', {
+      shopName: 'Baraka',
+      aiProxyUrl: '',
+      role: 'staff',
+      history: [{ role: 'user', text: 'Salom' }],
+    });
+    expect(loopRes.status).toBe('done');
+    expect(loopRes.reply).toContain('Zira kam qolgan');
+    expect(fetchSpy.mock.calls[0]?.[0]).toBe('/api/ai-agent');
+    const firstBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body ?? '{}')) as {
+      context: string;
+      tools: Array<{ name: string }>;
+      history: Array<{ text: string }>;
+    };
+    expect(firstBody.context).toContain('Zira');
+    expect(firstBody.history[0]?.text).toBe('Salom');
+    expect(firstBody.tools.some((t) => t.name === 'delete_product')).toBe(false);
+
+    // Fuzzy + Cyrillic-to-Latin entity resolution
+    expect(normalizeUzbekText("Қўқон чойи O'g'il")).toBe('qoqon choyi ogil');
+    await inventoryService.createProduct({
+      name: 'Snickers',
+      unit: 'dona',
+      costPrice: 7000,
+      salePrice: 9000,
+      stockQty: 10,
+      minStockQty: 2,
+      currency: 'UZS',
+    });
+    const fuzzySale = await executeToolCall(
+      { name: 'create_sale', args: { paymentMethod: 'cash', items: [{ productName: 'Snikers', quantity: 1 }] } },
+      { shopName: 'Baraka' }
+    );
+    expect(fuzzySale.status).toBe('done');
     vi.unstubAllGlobals();
   });
 });

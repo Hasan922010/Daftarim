@@ -197,6 +197,7 @@ export function CustomersView({
       </Modal>
 
       <CustomerDetailModal
+        key={selected?.id ?? 'none'}
         customer={selected}
         balance={selectedBal}
         transactions={txs}

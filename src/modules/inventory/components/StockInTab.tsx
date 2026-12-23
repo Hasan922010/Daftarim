@@ -142,8 +142,15 @@ export function SuppliersTab({
                 <p className="font-semibold">{s.name}</p>
                 <p className="text-xs text-slate-500">{s.phone ?? 'Telefon yo‘q'}</p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-rose-600">{formatCurrency(b.UZS, 'UZS')}</span>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <div className="text-right">
+                  <span className="block font-bold text-rose-600">{formatCurrency(b.UZS, 'UZS')}</span>
+                  {b.USD > 0 && (
+                    <span className="block text-xs font-semibold text-rose-500">
+                      {formatCurrency(b.USD, 'USD')}
+                    </span>
+                  )}
+                </div>
                 {role === 'owner' && b.UZS > 0 && (
                   <Button
                     size="sm"
@@ -160,7 +167,26 @@ export function SuppliersTab({
                       onDataChanged();
                     }}
                   >
-                    Yopish
+                    Yopish (UZS)
+                  </Button>
+                )}
+                {role === 'owner' && b.USD > 0 && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={async () => {
+                      await ledgerService.recordPayment({
+                        entityType: 'supplier',
+                        entityId: s.id,
+                        amount: b.USD,
+                        currency: 'USD',
+                        note: 'Firmaga dollar qarzi tolandi',
+                      });
+                      showToast("Firmaga USD to'lov yozildi", 'success');
+                      onDataChanged();
+                    }}
+                  >
+                    Yopish ($)
                   </Button>
                 )}
               </div>

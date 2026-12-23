@@ -35,7 +35,29 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
   }
 
   try {
-    const body = await readJsonBody(req);
+    const body = await readJsonBody(req, 4_194_304);
+    let contents;
+    if (Array.isArray(body.contents) && body.contents.length > 0) {
+      contents = body.contents;
+    } else {
+      const history = Array.isArray(body.history)
+        ? body.history
+            .filter((h) => h && typeof h.text === 'string' && h.text.trim())
+            .slice(-6)
+            .map((h) => ({
+              role: h.role === 'assistant' ? 'model' : 'user',
+              parts: [{ text: h.text }],
+            }))
+        : [];
+      const userParts = [{ text: body.prompt ?? '' }];
+      if (body.image?.base64 && body.image?.mimeType) {
+        userParts.push({
+          inlineData: { mimeType: body.image.mimeType, data: body.image.base64 },
+        });
+      }
+      contents = [...history, { role: 'user', parts: userParts }];
+    }
+
     const upstream = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
       {
@@ -44,7 +66,7 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
         signal: AbortSignal.timeout(20_000),
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: `${body.systemPrompt ?? ''}\n${body.context ?? ''}` }] },
-          contents: [{ role: 'user', parts: [{ text: body.prompt ?? '' }] }],
+          contents,
           tools: [{ functionDeclarations: body.tools ?? [] }],
         }),
       }

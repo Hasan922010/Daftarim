@@ -6,7 +6,7 @@ import { exportCustomerSverkaPdf } from '@/modules/reports';
 import { useSettingsStore } from '@/modules/settings';
 import { formatCurrency, formatShortDate } from '@/shared/lib/format';
 import type { Currency, UserRole } from '@/shared/types/common';
-import { Button, Input, Modal, Select, useToast } from '@/shared/ui/primitives';
+import { Button, ConfirmCard, Input, Modal, Select, useToast } from '@/shared/ui/primitives';
 import type { Customer } from '../types';
 
 export function CustomerDetailModal({
@@ -31,32 +31,50 @@ export function CustomerDetailModal({
   const [txCurrency, setTxCurrency] = useState<Currency>('UZS');
   const [txDueDate, setTxDueDate] = useState('');
   const [txNote, setTxNote] = useState('');
+  const [confirmReason, setConfirmReason] = useState<{ title: string; message: string } | null>(null);
   const settings = useSettingsStore((s) => s.settings);
   const { showToast } = useToast();
 
-  const handleTxSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitTx = async (confirmed = false) => {
     if (!customer) return;
     try {
       const amount = Number(txAmount);
       if (txType === 'debt') {
-        await ledgerService.addDebt({
-          entityType: 'customer',
-          entityId: customer.id,
-          amount,
-          currency: txCurrency,
-          dueDate: txDueDate || undefined,
-          note: txNote || undefined,
-        });
+        const uzsEq = txCurrency === 'USD' ? amount * (settings.usdRate || 12_850) : amount;
+        const limit = txCurrency === 'UZS' ? customer.creditLimitUZS : customer.creditLimitUSD;
+        const curBal = balance ? balance[txCurrency] : 0;
+        const overLimit = limit !== undefined && limit > 0 && curBal + amount > limit;
+        if (!confirmed && (overLimit || uzsEq > 1_000_000)) {
+          setConfirmReason({
+            title: overLimit ? 'Kredit limiti ogohlantirishi' : 'Katta qarzni tasdiqlash',
+            message: `${customer.name} ga ${formatCurrency(amount, txCurrency)} nasiya yozilsinmi?`,
+          });
+          return;
+        }
+        await ledgerService.addDebt(
+          {
+            entityType: 'customer',
+            entityId: customer.id,
+            amount,
+            currency: txCurrency,
+            dueDate: txDueDate || undefined,
+            note: txNote || undefined,
+          },
+          role
+        );
       } else {
-        await ledgerService.recordPayment({
-          entityType: 'customer',
-          entityId: customer.id,
-          amount,
-          currency: txCurrency,
-          note: txNote || undefined,
-        });
+        await ledgerService.recordPayment(
+          {
+            entityType: 'customer',
+            entityId: customer.id,
+            amount,
+            currency: txCurrency,
+            note: txNote || undefined,
+          },
+          role
+        );
       }
+      setConfirmReason(null);
       setTxAmount('');
       setTxNote('');
       await onReloadTransactions(customer.id);
@@ -65,6 +83,11 @@ export function CustomerDetailModal({
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Xatolik', 'error');
     }
+  };
+
+  const handleTxSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitTx(false);
   };
 
   return (
@@ -153,6 +176,16 @@ export function CustomerDetailModal({
             </Button>
           </form>
 
+          {confirmReason && (
+            <ConfirmCard
+              title={confirmReason.title}
+              message={confirmReason.message}
+              tone="warning"
+              onConfirm={() => void submitTx(true)}
+              onCancel={() => setConfirmReason(null)}
+            />
+          )}
+
           <div className="space-y-2">
             <h4 className="text-sm font-semibold">Sverka tarixi</h4>
             {transactions.map((t) => (
@@ -172,14 +205,15 @@ export function CustomerDetailModal({
                 {role === 'owner' && (
                   <button
                     type="button"
+                    aria-label="Operatsiyani o'chirish"
                     onClick={async () => {
-                      await ledgerService.softDelete(t.id, 'owner');
+                      await ledgerService.softDelete(t.id, role);
                       await onReloadTransactions(customer.id);
                       onDataChanged();
                     }}
                     className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
               </div>

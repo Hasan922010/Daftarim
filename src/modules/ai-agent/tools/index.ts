@@ -28,6 +28,13 @@ import type { ToolHandler } from './shared';
 
 export { stripNulls, type ToolContext } from './shared';
 
+export const READ_ONLY_TOOLS = new Set<AiToolName>([
+  'find_product',
+  'get_low_stock',
+  'get_customer_info',
+  'get_analytics',
+]);
+
 export const OWNER_ONLY_TOOLS = new Set<AiToolName>([
   'create_or_update_product',
   'delete_product',

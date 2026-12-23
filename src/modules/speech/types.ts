@@ -1,9 +1,10 @@
-export type SpeechStatus = 'idle' | 'loading' | 'listening' | 'processing' | 'speaking';
+export type SpeechStatus = 'idle' | 'loading' | 'listening' | 'live' | 'processing' | 'speaking';
 
 export interface SttListenControls {
   onStart: (finish: () => void) => void;
   onFinish: () => void;
   onSpeech?: () => void;
+  onPartial?: (text: string) => void;
 }
 
 export interface SttProvider {

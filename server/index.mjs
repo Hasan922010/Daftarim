@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleAiAgentRequest, readJsonBody } from './ai-proxy.mjs';
+import { attachLiveProxy } from './live-proxy.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
@@ -41,6 +42,7 @@ function getEnv() {
   return {
     apiKey: process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY || '',
     model: process.env.GEMINI_MODEL || fileEnv.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    liveModel: process.env.GEMINI_LIVE_MODEL || fileEnv.GEMINI_LIVE_MODEL || 'gemini-live-1',
     port: Number(process.env.PORT || 4173),
     apiSecret: (process.env.API_SECRET || fileEnv.API_SECRET || '').trim(),
     allowedOrigin: (process.env.ALLOWED_ORIGIN || fileEnv.ALLOWED_ORIGIN || '').trim(),
@@ -99,7 +101,7 @@ function serveStatic(reqPath, res) {
 }
 
 export function createServer() {
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     const env = getEnv();
     setSecurityHeaders(res, env.allowedOrigin);
     if (req.method === 'OPTIONS') {
@@ -161,6 +163,12 @@ export function createServer() {
 
     serveStatic(pathname, res);
   });
+
+  attachLiveProxy(server, () => {
+    const env = getEnv();
+    return { ...env, isRateLimited };
+  });
+  return server;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

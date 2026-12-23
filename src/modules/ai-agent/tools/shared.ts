@@ -2,6 +2,7 @@ import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
 import { supplierService } from '@/modules/suppliers';
 import { formatCurrency } from '@/shared/lib/format';
+import { normalizeUzbekText } from '@/shared/lib/i18n';
 import type { Currency, UserRole } from '@/shared/types/common';
 import type { AgentOutcome, ToolCall } from '../types';
 
@@ -31,17 +32,56 @@ export function isLargeAmount(amount: number, currency: Currency, usdRate = 12_8
   return uzsEquivalent > 1_000_000;
 }
 
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 3;
+  const dp = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i += 1) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const tmp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = tmp;
+    }
+  }
+  return dp[n];
+}
+
+function matchByName<T>(items: T[], query: string, getNames: (item: T) => string[]) {
+  const nq = normalizeUzbekText(query);
+  if (!nq) return { match: undefined as T | undefined, candidates: [] as T[] };
+
+  const exact = items.find((item) => getNames(item).some((n) => normalizeUzbekText(n) === nq));
+  if (exact) return { match: exact, candidates: [exact] };
+
+  const sub = items.filter((item) => getNames(item).some((n) => normalizeUzbekText(n).includes(nq)));
+  if (sub.length === 1) return { match: sub[0], candidates: sub };
+  if (sub.length > 1) return { match: undefined, candidates: sub };
+
+  const maxDist = nq.length >= 7 ? 2 : 1;
+  const fuzzy = items.filter((item) =>
+    getNames(item).some((n) => {
+      const nn = normalizeUzbekText(n);
+      if (nn.length < 3 || nq.length < 3) return false;
+      if (editDistance(nn, nq) <= maxDist) return true;
+      return nn.split(' ').some((w) => w.length >= 3 && editDistance(w, nq) <= maxDist);
+    })
+  );
+  if (fuzzy.length === 1) return { match: fuzzy[0], candidates: fuzzy };
+  return { match: undefined, candidates: fuzzy };
+}
+
 export async function resolveCustomer(id?: string, name?: string) {
   if (id) {
     const c = await customerService.getById(id);
     return { customer: c, candidates: c ? [c] : [] };
   }
   if (!name?.trim()) return { customer: undefined, candidates: [] };
-  const matches = await customerService.search(name);
-  if (matches.length === 1) return { customer: matches[0], candidates: matches };
-  const exact = matches.find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
-  if (exact) return { customer: exact, candidates: [exact] };
-  return { customer: undefined, candidates: matches };
+  const all = await customerService.list();
+  const res = matchByName(all, name, (c) => [c.name, c.alias ?? '', c.phone ?? '']);
+  return { customer: res.match, candidates: res.candidates };
 }
 
 export async function resolveProduct(id?: string, name?: string) {
@@ -51,12 +91,8 @@ export async function resolveProduct(id?: string, name?: string) {
     return { product: p, candidates: p ? [p] : [] };
   }
   if (!name?.trim()) return { product: undefined, candidates: [] };
-  const q = name.trim().toLowerCase();
-  const matches = all.filter((p) => p.name.toLowerCase().includes(q));
-  if (matches.length === 1) return { product: matches[0], candidates: matches };
-  const exact = matches.find((p) => p.name.toLowerCase() === q);
-  if (exact) return { product: exact, candidates: [exact] };
-  return { product: undefined, candidates: matches };
+  const res = matchByName(all, name, (p) => [p.name, p.barcode ?? '', p.category ?? '']);
+  return { product: res.match, candidates: res.candidates };
 }
 
 export async function resolveSupplier(id?: string, name?: string) {
@@ -66,12 +102,8 @@ export async function resolveSupplier(id?: string, name?: string) {
     return { supplier: s, candidates: s ? [s] : [] };
   }
   if (!name?.trim()) return { supplier: undefined, candidates: [] };
-  const q = name.trim().toLowerCase();
-  const matches = all.filter((s) => s.name.toLowerCase().includes(q));
-  if (matches.length === 1) return { supplier: matches[0], candidates: matches };
-  const exact = matches.find((s) => s.name.toLowerCase() === q);
-  if (exact) return { supplier: exact, candidates: [exact] };
-  return { supplier: undefined, candidates: matches };
+  const res = matchByName(all, name, (s) => [s.name, s.phone ?? '']);
+  return { supplier: res.match, candidates: res.candidates };
 }
 
 export function disambiguateCustomer(

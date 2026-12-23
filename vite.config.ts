@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { handleAiAgentRequest } from './server/ai-proxy.mjs';
+import { attachLiveProxy } from './server/live-proxy.mjs';
 
 function localAiProxyPlugin(mode: string): Plugin {
   const rootDir = new URL('.', import.meta.url).pathname;
@@ -17,13 +18,26 @@ function localAiProxyPlugin(mode: string): Plugin {
       model: env.GEMINI_MODEL || undefined,
     });
   };
+  const attachLive = (httpServer: unknown) => {
+    if (!httpServer) return;
+    attachLiveProxy(httpServer, () => {
+      const env = loadEnv(mode, rootDir, '');
+      return {
+        apiKey: env.GEMINI_API_KEY ?? '',
+        liveModel: env.GEMINI_LIVE_MODEL || undefined,
+        apiSecret: env.API_SECRET || undefined,
+      };
+    });
+  };
   return {
     name: 'daftarim-ai-proxy',
     configureServer(server) {
       server.middlewares.use(middleware);
+      attachLive(server.httpServer);
     },
     configurePreviewServer(server) {
       server.middlewares.use(middleware);
+      attachLive(server.httpServer);
     },
   };
 }
@@ -110,6 +124,16 @@ export default defineConfig(({ mode }) => ({
     headers: {
       'Cross-Origin-Opener-Policy': 'same-origin',
       'Cross-Origin-Embedder-Policy': 'credentialless',
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'dexie', 'zod', 'zustand'],
+          reports: ['xlsx', 'jspdf', 'jspdf-autotable', 'recharts'],
+        },
+      },
     },
   },
   resolve: {

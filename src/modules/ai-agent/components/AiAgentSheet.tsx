@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Bot, Send, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Bot, Sparkles, X } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
+import { analyticsService } from '@/modules/reports';
 import { useSettingsStore } from '@/modules/settings';
-import { PushToTalkButton, speechService, type SpeechStatus } from '@/modules/speech';
+import { speechService, WaveformCanvas, type SpeechStatus } from '@/modules/speech';
 import { newId, nowIso } from '@/shared/lib/format';
-import { Button, ConfirmCard } from '@/shared/ui/primitives';
 import { executeToolCall, runAgentPrompt } from '../dispatcher';
-import type { ChatEntry, PendingConfirmation, ToolCall } from '../types';
+import type { LlmAttachment } from '../llm-client';
+import type { AgentOutcome, ChatEntry, PendingConfirmation, ToolCall } from '../types';
+import { AiChatComposer } from './AiChatComposer';
+import { AiChatMessages } from './AiChatMessages';
+import { useLiveVoice } from './useLiveVoice';
 
 export function AiAgentSheet({
   onDataChanged,
@@ -18,6 +22,8 @@ export function AiAgentSheet({
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [speechStatus, setSpeechStatus] = useState<SpeechStatus>('idle');
+  const [image, setImage] = useState<LlmAttachment | undefined>();
+  const [hints, setHints] = useState<{ overdue: number; lowStock: number }>({ overdue: 0, lowStock: 0 });
   const [messages, setMessages] = useState<ChatEntry[]>([
     {
       id: 'welcome',
@@ -37,15 +43,50 @@ export function AiAgentSheet({
   const settings = useSettingsStore((s) => s.settings);
   const shopName = profile?.shopName ?? settings.shopName;
 
-  useEffect(() => {
-    if (open && settings.ttsEnabled) {
-      speechService.warmUp();
-    }
-  }, [open, settings.ttsEnabled]);
-
-  const pushMessage = (role: 'user' | 'assistant', text: string) => {
+  const pushMessage = useCallback((role: 'user' | 'assistant', text: string) => {
     setMessages((prev) => [...prev.slice(-14), { id: newId(), role, text, createdAt: nowIso() }]);
-  };
+  }, []);
+
+  const applyLiveOutcome = useCallback(
+    (outcome: AgentOutcome) => {
+      pushMessage('assistant', outcome.reply);
+      if (outcome.status === 'needs_confirmation' && outcome.confirmation) {
+        setConfirmation(outcome.confirmation);
+      } else if (outcome.status === 'needs_disambiguation' && outcome.disambiguation) {
+        setDisambiguation(outcome.disambiguation);
+      } else {
+        setConfirmation(null);
+        setDisambiguation(null);
+        onDataChanged();
+        if (outcome.navigateTo) onNavigate(outcome.navigateTo);
+      }
+    },
+    [onDataChanged, onNavigate, pushMessage]
+  );
+
+  const onAssistantMsg = useCallback((txt: string) => pushMessage('assistant', txt), [pushMessage]);
+  const onUserMsg = useCallback((txt: string) => pushMessage('user', txt), [pushMessage]);
+
+  const { liveActive, voiceActive, liveRef, stopLive, toggleLive } = useLiveVoice({
+    open,
+    shopName,
+    aiProxyUrl: settings.aiProxyUrl,
+    role: profile?.role ?? 'owner',
+    usdRate: settings.usdRate,
+    setSpeechStatus,
+    onMessage: onAssistantMsg,
+    onUserMessage: onUserMsg,
+    onOutcome: applyLiveOutcome,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    if (settings.ttsEnabled) speechService.warmUp();
+    void analyticsService
+      .getDashboardSummary()
+      .then((s) => setHints({ overdue: s.overdueCount, lowStock: s.lowStockCount }))
+      .catch(() => {});
+  }, [open, settings.ttsEnabled]);
 
   const speakIfEnabled = async (text: string) => {
     if (!settings.ttsEnabled) return;
@@ -57,26 +98,28 @@ export function AiAgentSheet({
     }
   };
 
-  const handleOutcome = async (outcome: Awaited<ReturnType<typeof runAgentPrompt>>) => {
-    pushMessage('assistant', outcome.reply);
-    if (outcome.status === 'needs_confirmation' && outcome.confirmation) {
-      setConfirmation(outcome.confirmation);
-    } else if (outcome.status === 'needs_disambiguation' && outcome.disambiguation) {
-      setDisambiguation(outcome.disambiguation);
-    } else {
-      setConfirmation(null);
-      setDisambiguation(null);
-      onDataChanged();
-      if (outcome.navigateTo) onNavigate(outcome.navigateTo);
-    }
+  const handleOutcome = async (outcome: AgentOutcome) => {
+    applyLiveOutcome(outcome);
     await speakIfEnabled(outcome.reply);
   };
 
   const handlePromptSubmit = async (text: string) => {
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean && !image) return;
+    if (liveActive && liveRef.current && clean && !image) {
+      setInput('');
+      pushMessage('user', clean);
+      liveRef.current.sendText(clean);
+      return;
+    }
+    const attached = image;
+    const history = messages
+      .filter((m) => m.id !== 'welcome')
+      .slice(-6)
+      .map((m) => ({ role: m.role, text: m.text }));
     setInput('');
-    pushMessage('user', clean);
+    setImage(undefined);
+    pushMessage('user', attached ? `${clean || 'Rasm'} [Rasm biriktirildi]` : clean);
     setSpeechStatus('processing');
     try {
       const outcome = await runAgentPrompt(clean, {
@@ -84,6 +127,8 @@ export function AiAgentSheet({
         aiProxyUrl: settings.aiProxyUrl,
         role: profile?.role ?? 'owner',
         usdRate: settings.usdRate,
+        history,
+        image: attached,
       });
       await handleOutcome(outcome);
     } catch (err) {
@@ -98,12 +143,14 @@ export function AiAgentSheet({
     try {
       const text = await speechService.listen({
         onStart: () => setSpeechStatus('listening'),
+        onPartial: (partial) => setInput(partial),
         onFinish: () => setSpeechStatus('processing'),
       });
       setSpeechStatus('idle');
       if (text) {
         await handlePromptSubmit(text);
       } else {
+        setInput('');
         pushMessage('assistant', "Ovoz eshitilmadi, qaytadan urinib ko'ring.");
       }
     } catch (err) {
@@ -113,6 +160,19 @@ export function AiAgentSheet({
         err instanceof Error ? err.message : "Ovozni tushunib bo'lmadi."
       );
     }
+  };
+
+  const handleImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result ?? '');
+      const base64 = res.split(',')[1];
+      if (base64) setImage({ base64, mimeType: file.type || 'image/jpeg' });
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -144,110 +204,80 @@ export function AiAgentSheet({
               <button
                 type="button"
                 onClick={() => {
+                  stopLive();
                   speechService.stop();
-                  setSpeechStatus('idle');
                   setOpen(false);
                 }}
                 aria-label="Yopish"
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="mb-3 flex-1 space-y-2.5 overflow-y-auto rounded-2xl bg-slate-50 p-3 dark:bg-slate-950">
-              {messages.map((m) => (
-                <div
-                  key={m.id}
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ${
-                    m.role === 'user'
-                      ? 'ml-auto bg-teal-700 text-white'
-                      : 'bg-white text-slate-800 shadow-sm dark:bg-slate-800 dark:text-slate-100'
-                  }`}
-                >
-                  {m.text}
-                </div>
-              ))}
+            <AiChatMessages
+              messages={messages}
+              confirmation={confirmation}
+              disambiguation={disambiguation}
+              onConfirm={async () => {
+                if (!confirmation) return;
+                const out = await executeToolCall(confirmation.call, {
+                  shopName,
+                  confirmed: true,
+                  role: profile?.role ?? 'owner',
+                  usdRate: settings.usdRate,
+                });
+                setConfirmation(null);
+                if (liveActive && liveRef.current) {
+                  applyLiveOutcome(out);
+                  liveRef.current.sendText(`Tasdiqlandi: ${out.reply}`);
+                } else {
+                  await handleOutcome(out);
+                }
+              }}
+              onCancelConfirm={() => {
+                setConfirmation(null);
+                pushMessage('assistant', 'Amal bekor qilindi.');
+              }}
+              onPickDisambiguation={async (opt) => {
+                if (!disambiguation) return;
+                const patched: ToolCall = {
+                  name: disambiguation.call.name,
+                  args: { ...disambiguation.call.args, ...opt.patchArgs },
+                };
+                setDisambiguation(null);
+                const out = await executeToolCall(patched, {
+                  shopName,
+                  role: profile?.role ?? 'owner',
+                  usdRate: settings.usdRate,
+                });
+                if (liveActive && liveRef.current) {
+                  applyLiveOutcome(out);
+                  liveRef.current.sendText(`Tanlandi: ${out.reply}`);
+                } else {
+                  await handleOutcome(out);
+                }
+              }}
+            />
 
-              {confirmation && (
-                <ConfirmCard
-                  title={confirmation.title}
-                  message={confirmation.message}
-                  tone={confirmation.tone}
-                  onConfirm={async () => {
-                    const out = await executeToolCall(confirmation.call, {
-                      shopName,
-                      confirmed: true,
-                      role: profile?.role ?? 'owner',
-                      usdRate: settings.usdRate,
-                    });
-                    setConfirmation(null);
-                    await handleOutcome(out);
-                  }}
-                  onCancel={() => {
-                    setConfirmation(null);
-                    pushMessage('assistant', 'Amal bekor qilindi.');
-                  }}
-                />
-              )}
+            {liveActive && (
+              <div className="mb-2.5">
+                <WaveformCanvas analyser={liveRef.current?.getAnalyser() ?? null} active={voiceActive} />
+              </div>
+            )}
 
-              {disambiguation && (
-                <div className="space-y-2 rounded-2xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950/40">
-                  <p className="text-sm font-medium">{disambiguation.question}</p>
-                  <div className="flex flex-wrap gap-2">
-                    {disambiguation.options.map((opt) => (
-                      <Button
-                        key={opt.id}
-                        size="sm"
-                        variant="secondary"
-                        onClick={async () => {
-                          const patched: ToolCall = {
-                            name: disambiguation.call.name,
-                            args: { ...disambiguation.call.args, ...opt.patchArgs },
-                          };
-                          setDisambiguation(null);
-                          const out = await executeToolCall(patched, {
-                            shopName,
-                            role: profile?.role ?? 'owner',
-                            usdRate: settings.usdRate,
-                          });
-                          await handleOutcome(out);
-                        }}
-                      >
-                        {opt.label}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2.5">
-              <PushToTalkButton
-                status={speechStatus}
-                onStart={() => void handleVoiceStart()}
-                onStop={() => {
-                  speechService.finishListening();
-                }}
-              />
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handlePromptSubmit(input);
-                }}
-              >
-                <input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder='Masalan: "Ali 2 ta non nasiyaga oldi"'
-                  className="min-h-[44px] flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-sm focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-800"
-                />
-                <Button type="submit" aria-label="Yuborish" className="px-3.5">
-                  <Send className="h-4 w-4" />
-                </Button>
-              </form>
-            </div>
+            <AiChatComposer
+              input={input}
+              hasImage={Boolean(image)}
+              hints={hints}
+              speechStatus={speechStatus}
+              liveActive={liveActive}
+              onInputChange={setInput}
+              onSubmit={(t) => void handlePromptSubmit(t)}
+              onVoiceStart={() => void handleVoiceStart()}
+              onToggleLive={() => void toggleLive()}
+              onImagePick={handleImagePick}
+            />
           </div>
         </div>
       )}
