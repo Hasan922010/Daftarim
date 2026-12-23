@@ -60,8 +60,14 @@ function serveStatic(reqPath, res) {
     target = path.join(DIST_DIR, 'index.html');
   }
   const ext = path.extname(target).toLowerCase();
+  const baseName = path.basename(target);
   res.statusCode = 200;
   res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+  if (baseName === 'index.html' || baseName === 'sw.js') {
+    res.setHeader('Cache-Control', 'no-cache');
+  } else if (target.includes(`${path.sep}assets${path.sep}`)) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
   fs.createReadStream(target).pipe(res);
 }
 

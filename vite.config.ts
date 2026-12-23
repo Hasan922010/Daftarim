@@ -35,8 +35,9 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/icon.svg'],
+      includeAssets: ['icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'],
       manifest: {
+        id: '/',
         name: 'Daftarim — AI Qarz Daftar & Savdo',
         short_name: 'Daftarim',
         description: "Internetsiz ishlaydigan, o'zbekcha ovozli AI Agentga ega qarz daftar va savdo PWA",
@@ -45,13 +46,33 @@ export default defineConfig({
         display: 'standalone',
         orientation: 'portrait',
         lang: 'uz',
+        scope: '/',
         start_url: '/',
+        categories: ['business', 'finance', 'productivity'],
         icons: [
+          {
+            src: '/icons/icon-192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/icons/icon-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
           {
             src: '/icons/icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
-            purpose: 'any maskable',
+            purpose: 'any',
           },
         ],
       },
