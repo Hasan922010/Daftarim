@@ -1,10 +1,10 @@
 import Dexie, { type Table } from 'dexie';
 import type { AuditLog, ShopSetting, SyncQueueItem } from '@/shared/types/common';
-import type { Customer } from '@/modules/customers/types';
-import type { Supplier } from '@/modules/suppliers/types';
-import type { Product, StockInRecord } from '@/modules/inventory/types';
-import type { SaleRecord } from '@/modules/sales/types';
-import type { Transaction } from '@/modules/ledger/types';
+import type { Customer } from '@/modules/customers';
+import type { Supplier } from '@/modules/suppliers';
+import type { Product, StockInRecord } from '@/modules/inventory';
+import type { SaleRecord } from '@/modules/sales';
+import type { Transaction } from '@/modules/ledger';
 
 export class QarzDaftarDB extends Dexie {
   customers!: Table<Customer, string>;

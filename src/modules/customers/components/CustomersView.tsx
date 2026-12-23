@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react';
-import { FileDown, MessageSquare, Plus, Search, Trash2, Users } from 'lucide-react';
+import { Plus, Search, Users } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import { ledgerService, type EntityBalances, type Transaction } from '@/modules/ledger';
-import { remindersService } from '@/modules/reminders';
-import { exportCustomerSverkaPdf } from '@/modules/reports';
-import { useSettingsStore } from '@/modules/settings';
-import { formatCurrency, formatShortDate } from '@/shared/lib/format';
-import type { Currency } from '@/shared/types/common';
-import { Badge, Button, Card, EmptyState, Input, Modal, Select, useToast } from '@/shared/ui/primitives';
+import { formatCurrency } from '@/shared/lib/format';
+import { Badge, Button, Card, EmptyState, Input, Modal, useToast } from '@/shared/ui/primitives';
 import { customerService } from '../service';
 import type { Customer } from '../types';
+import { CustomerDetailModal } from './CustomerDetailModal';
 
 type FilterKind = 'all' | 'overdue' | 'due_soon' | 'over_limit' | 'clear';
 
@@ -33,14 +30,7 @@ export function CustomersView({
   const [phone, setPhone] = useState('');
   const [limitUZS, setLimitUZS] = useState('');
 
-  const [txType, setTxType] = useState<'debt' | 'payment'>('debt');
-  const [txAmount, setTxAmount] = useState('');
-  const [txCurrency, setTxCurrency] = useState<Currency>('UZS');
-  const [txDueDate, setTxDueDate] = useState('');
-  const [txNote, setTxNote] = useState('');
-
   const role = useAuthStore((s) => s.profile?.role ?? 'owner');
-  const settings = useSettingsStore((s) => s.settings);
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -53,9 +43,13 @@ export function CustomersView({
     });
   }, [refreshKey]);
 
+  const reloadTransactions = async (customerId: string) => {
+    setTxs(await ledgerService.listByEntity('customer', customerId));
+  };
+
   const openDetail = async (c: Customer) => {
     setSelected(c);
-    setTxs(await ledgerService.listByEntity('customer', c.id));
+    await reloadTransactions(c.id);
   };
 
   const filtered = customers.filter((c) => {
@@ -87,7 +81,7 @@ export function CustomersView({
         name,
         alias: alias || undefined,
         phone: phone || undefined,
-        creditLimitUZS: limitUZS ? Number(limitUZS) : undefined,
+        creditLimitUZS: role === 'owner' && limitUZS ? Number(limitUZS) : undefined,
       });
       setName('');
       setAlias('');
@@ -95,39 +89,6 @@ export function CustomersView({
       setLimitUZS('');
       setAddOpen(false);
       showToast("Mijoz qo'shildi", 'success');
-      onDataChanged();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Xatolik', 'error');
-    }
-  };
-
-  const handleTxSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selected) return;
-    try {
-      const amount = Number(txAmount);
-      if (txType === 'debt') {
-        await ledgerService.addDebt({
-          entityType: 'customer',
-          entityId: selected.id,
-          amount,
-          currency: txCurrency,
-          dueDate: txDueDate || undefined,
-          note: txNote || undefined,
-        });
-      } else {
-        await ledgerService.recordPayment({
-          entityType: 'customer',
-          entityId: selected.id,
-          amount,
-          currency: txCurrency,
-          note: txNote || undefined,
-        });
-      }
-      setTxAmount('');
-      setTxNote('');
-      setTxs(await ledgerService.listByEntity('customer', selected.id));
-      showToast(txType === 'debt' ? 'Nasiya yozildi' : "To'lov qabul qilindi", 'success');
       onDataChanged();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Xatolik', 'error');
@@ -220,138 +181,30 @@ export function CustomersView({
           <Input label="Ism" value={name} onChange={(e) => setName(e.target.value)} required />
           <Input label="Laqab / izoh" value={alias} onChange={(e) => setAlias(e.target.value)} />
           <Input label="Telefon" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998..." />
-          <Input
-            label="Kredit limiti (UZS)"
-            type="number"
-            value={limitUZS}
-            onChange={(e) => setLimitUZS(e.target.value)}
-            placeholder="Ixtiyoriy"
-          />
+          {role === 'owner' && (
+            <Input
+              label="Kredit limiti (UZS)"
+              type="number"
+              value={limitUZS}
+              onChange={(e) => setLimitUZS(e.target.value)}
+              placeholder="Ixtiyoriy"
+            />
+          )}
           <Button type="submit" className="w-full">
             Saqlash
           </Button>
         </form>
       </Modal>
 
-      <Modal open={Boolean(selected)} title={selected?.name ?? ''} onClose={() => setSelected(null)}>
-        {selected && selectedBal && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-2xl bg-slate-100 p-3 dark:bg-slate-800">
-              <div>
-                <p className="text-xs text-slate-500">Joriy qarz</p>
-                <p className="text-lg font-bold">{formatCurrency(selectedBal.UZS, 'UZS')}</p>
-                {selectedBal.USD !== 0 && (
-                  <p className="text-sm font-semibold">{formatCurrency(selectedBal.USD, 'USD')}</p>
-                )}
-              </div>
-              <div className="flex gap-1.5">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={async () => {
-                    const file = await exportCustomerSverkaPdf(
-                      settings.shopName,
-                      selected,
-                      txs,
-                      selectedBal.UZS,
-                      selectedBal.USD
-                    );
-                    showToast(`Saqlandi: ${file}`, 'success');
-                  }}
-                >
-                  <FileDown className="h-4 w-4" />
-                  PDF
-                </Button>
-                <a
-                  href={remindersService.getTelegramUrl(
-                    remindersService.buildMessage({
-                      customerName: selected.name,
-                      shopName: settings.shopName,
-                      amount:
-                        selectedBal.UZS <= 0 && selectedBal.USD > 0
-                          ? selectedBal.USD
-                          : Math.max(0, selectedBal.UZS),
-                      currency:
-                        selectedBal.UZS <= 0 && selectedBal.USD > 0 ? 'USD' : 'UZS',
-                      dueDate: selectedBal.nextDueDate,
-                      tone: settings.reminderTone,
-                    })
-                  )}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-teal-700 px-3 text-sm font-medium text-white"
-                >
-                  <MessageSquare className="h-4 w-4" />
-                  Eslatma
-                </a>
-              </div>
-            </div>
-
-            <form className="space-y-2.5 rounded-2xl border border-slate-200 p-3 dark:border-slate-700" onSubmit={(e) => void handleTxSubmit(e)}>
-              <div className="grid grid-cols-2 gap-2">
-                <Select value={txType} onChange={(e) => setTxType(e.target.value as 'debt' | 'payment')}>
-                  <option value="debt">Nasiya (+ qarz)</option>
-                  <option value="payment">To'lov (FIFO)</option>
-                </Select>
-                <Select value={txCurrency} onChange={(e) => setTxCurrency(e.target.value as Currency)}>
-                  <option value="UZS">UZS</option>
-                  <option value="USD">USD</option>
-                </Select>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  type="number"
-                  placeholder="Summa"
-                  value={txAmount}
-                  onChange={(e) => setTxAmount(e.target.value)}
-                  required
-                />
-                {txType === 'debt' ? (
-                  <Input type="date" value={txDueDate} onChange={(e) => setTxDueDate(e.target.value)} />
-                ) : (
-                  <Input placeholder="Izoh" value={txNote} onChange={(e) => setTxNote(e.target.value)} />
-                )}
-              </div>
-              <Button type="submit" className="w-full" size="sm">
-                {txType === 'debt' ? 'Nasiya yozish' : "To'lovni kiritish"}
-              </Button>
-            </form>
-
-            <div className="space-y-2">
-              <h4 className="text-sm font-semibold">Sverka tarixi</h4>
-              {txs.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-sm dark:border-slate-800"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {t.type === 'debt' ? 'Nasiya' : t.type === 'payment' ? "To'lov" : 'Tuzatish'}{' '}
-                      · {formatCurrency(t.amount, t.currency)}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {formatShortDate(t.createdAt)} {t.note ? `· ${t.note}` : ''}
-                    </p>
-                  </div>
-                  {role === 'owner' && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        await ledgerService.softDelete(t.id, 'owner');
-                        setTxs(await ledgerService.listByEntity('customer', selected.id));
-                        onDataChanged();
-                      }}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </Modal>
+      <CustomerDetailModal
+        customer={selected}
+        balance={selectedBal}
+        transactions={txs}
+        role={role}
+        onClose={() => setSelected(null)}
+        onReloadTransactions={reloadTransactions}
+        onDataChanged={onDataChanged}
+      />
     </div>
   );
 }

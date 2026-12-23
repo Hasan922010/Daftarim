@@ -1,0 +1,173 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  callOnlineLlm,
+  executeToolCall,
+  normalizeUzbekNumbers,
+  parseOfflineCommand,
+  parseUzbekAmount,
+  runAgentPrompt,
+} from '@/modules/ai-agent';
+import { customerService } from '@/modules/customers';
+import { inventoryService } from '@/modules/inventory';
+import {
+  concatFloat32Chunks,
+  LocalSttAdapter,
+  LocalTtsAdapter,
+  speechService,
+  WebSpeechSttFallback,
+} from '@/modules/speech';
+import { db } from '@/shared/db/database';
+import { flushSyncQueue } from '@/shared/db/sync-queue';
+
+beforeEach(async () => {
+  await Promise.all([
+    db.customers.clear(),
+    db.suppliers.clear(),
+    db.products.clear(),
+    db.stockIns.clear(),
+    db.sales.clear(),
+    db.transactions.clear(),
+    db.auditLogs.clear(),
+    db.syncQueue.clear(),
+  ]);
+});
+
+describe('AI Parser, Dispatcher Gates & Role Guards', () => {
+  it('parses Uzbek amounts, disambiguates duplicates, and enforces >1M UZS ConfirmationGate', async () => {
+    expect(parseUzbekAmount('50 ming')).toEqual({ amount: 50000, currency: 'UZS' });
+    expect(parseUzbekAmount('$25')).toEqual({ amount: 25, currency: 'USD' });
+    expect(normalizeUzbekNumbers('ikki ta non ellik ming')).toBe('2 ta non 50 ming');
+    expect(parseOfflineCommand("Ali 2 ta non nasiyaga oldi; Vali 50 ming qaytardi")).toHaveLength(2);
+
+    const ali1 = await customerService.create({ name: 'Ali Toshmatov', creditLimitUZS: 10000 });
+    await customerService.create({ name: 'Ali Karimov' });
+
+    const ambig = await executeToolCall(
+      { name: 'add_debt', args: { customerName: 'Ali', amount: 5000, currency: 'UZS' } },
+      { shopName: 'Baraka' }
+    );
+    expect(ambig.status).toBe('needs_disambiguation');
+
+    const limitGate = await executeToolCall(
+      { name: 'add_debt', args: { customerId: ali1.id, amount: 15000, currency: 'UZS' } },
+      { shopName: 'Baraka' }
+    );
+    expect(limitGate.status).toBe('needs_confirmation');
+
+    const prod = await inventoryService.createProduct({
+      name: 'Guruch',
+      unit: 'kg',
+      costPrice: 15000,
+      salePrice: 20000,
+      stockQty: 200,
+      minStockQty: 5,
+      currency: 'UZS',
+    });
+    const bigSaleGate = await executeToolCall(
+      {
+        name: 'create_sale',
+        args: { paymentMethod: 'cash', items: [{ productId: prod.id, quantity: 60 }] },
+      },
+      { shopName: 'Baraka' }
+    );
+    expect(bigSaleGate.status).toBe('needs_confirmation');
+  });
+
+  it('supports offline Uzbek CRUD and blocks owner-only tools for staff role', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const opts = { shopName: 'Baraka', aiProxyUrl: '' };
+
+    expect((await runAgentPrompt('yangi mijoz Sardor +998901234567', opts)).status).toBe('done');
+    expect((await runAgentPrompt('yangi mahsulot Shakar sotuv 16 ming kirim 14 ming qoldiq 20', opts)).status).toBe('done');
+    expect((await runAgentPrompt('Sardor ikki ta Shakar nasiyaga oldi', opts)).status).toBe('done');
+    expect((await runAgentPrompt('Sardor qarzi qancha', opts)).reply).toContain('32');
+
+    const staffDenied = await executeToolCall(
+      { name: 'delete_transaction', args: { latest: true } },
+      { shopName: 'Baraka', role: 'staff' }
+    );
+    expect(staffDenied.status).toBe('error');
+    expect(staffDenied.reply).toContain("do'kon egasi");
+
+    const nullArgsRes = await executeToolCall(
+      { name: 'create_or_update_customer', args: { customerName: 'Karim', phone: null, alias: null } },
+      { shopName: 'Baraka' }
+    );
+    expect(nullArgsRes.status).toBe('done');
+
+    const queuedCount = await db.syncQueue.count();
+    expect(queuedCount).toBeGreaterThanOrEqual(1);
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { items: Array<{ id: string }> };
+        return { ok: true, json: async () => ({ syncedIds: body.items.map((i) => i.id) }) };
+      })
+    );
+    expect(await flushSyncQueue('https://example.com')).toBe(queuedCount);
+    expect(await db.syncQueue.count()).toBe(0);
+
+    vi.unstubAllGlobals();
+  });
+
+  it('calls default /api/ai-agent proxy and surfaces proxy error when offline parser has no match', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
+    const errRes = await runAgentPrompt('salom nima gaplar', { shopName: 'Baraka', aiProxyUrl: '' });
+    expect(errRes.status).toBe('error');
+    expect(errRes.reply).toContain('401');
+
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ calls: [{ name: 'get_analytics', args: {} }], text: 'Tayyor' }),
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const res = await callOnlineLlm('bugungi savdo', { aiProxyUrl: '' });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/ai-agent', expect.objectContaining({ method: 'POST' }));
+    expect(res?.calls).toHaveLength(1);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('Speech secure-context, permission & playback guards', () => {
+  it('blocks insecure HTTP origins and does not fall back on NotAllowedError', async () => {
+    const fallbackSpy = vi.spyOn(WebSpeechSttFallback.prototype, 'listen');
+    vi.stubGlobal('window', { isSecureContext: false });
+    await expect(speechService.listen({ onStart: () => {}, onFinish: () => {} })).rejects.toThrow(/HTTPS/i);
+    expect(fallbackSpy).not.toHaveBeenCalled();
+
+    vi.stubGlobal('window', { isSecureContext: true });
+    const denied = new Error('Permission denied');
+    denied.name = 'NotAllowedError';
+    vi.spyOn(LocalSttAdapter.prototype, 'listen').mockRejectedValueOnce(denied);
+    await expect(speechService.listen({ onStart: () => {}, onFinish: () => {} })).rejects.toThrow(/ruxsat/i);
+    expect(fallbackSpy).not.toHaveBeenCalled();
+
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('merges TTS chunks cleanly and cancels active speech before starting new speech', async () => {
+    expect(Array.from(concatFloat32Chunks([new Float32Array([1, 2]), new Float32Array([3, 4])]))).toEqual([1, 2, 3, 4]);
+    let firstAborted = false;
+    vi.spyOn(LocalTtsAdapter.prototype, 'speak')
+      .mockImplementationOnce(
+        (_text, signal) =>
+          new Promise<void>((resolve) => {
+            signal.addEventListener('abort', () => {
+              firstAborted = true;
+              resolve();
+            });
+          })
+      )
+      .mockResolvedValueOnce();
+
+    const p1 = speechService.speak('Birinchi');
+    await speechService.speak('Ikkinchi');
+    await p1;
+    expect(firstAborted).toBe(true);
+    vi.restoreAllMocks();
+  });
+});

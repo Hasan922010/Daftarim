@@ -1,8 +1,8 @@
 import { db } from '@/shared/db/database';
 import { enqueueSync } from '@/shared/db/sync-queue';
 import { nowIso, touchSyncMeta } from '@/shared/lib/format';
-import type { Product, StockInRecord } from '@/modules/inventory/types';
-import type { SaleRecord } from '@/modules/sales/types';
+import type { Product, StockInRecord } from '@/modules/inventory';
+import type { SaleRecord } from '@/modules/sales';
 import type { FifoAllocation } from './service';
 import type { Transaction } from './types';
 

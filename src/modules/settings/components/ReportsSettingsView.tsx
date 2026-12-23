@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, Lock, Moon, Sun, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Lock, Moon, ShieldCheck, Sun, Upload } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import {
   analyticsService,
@@ -112,67 +112,79 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
       )}
 
       <Card className="space-y-3">
-        <h3 className="font-semibold">{L('Sozlamalar')}</h3>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm">{L('Mavzu (Yorug‘ / Tungi)')}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-          >
-            {settings.theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            {settings.theme === 'dark' ? L('Yorug‘') : L('Tungi')}
-          </Button>
-        </div>
+        <h3 className="font-semibold">{role === 'owner' ? L('Sozlamalar') : L('Kirish va Rol')}</h3>
+        {role === 'owner' ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm">{L('Mavzu (Yorug‘ / Tungi)')}</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+              >
+                {settings.theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {settings.theme === 'dark' ? L('Yorug‘') : L('Tungi')}
+              </Button>
+            </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <Select
-            label={L('Yozuv alifbosi')}
-            value={settings.script}
-            onChange={(e) => void update({ script: e.target.value as ScriptMode })}
-          >
-            <option value="latn">Lotin</option>
-            <option value="cyrl">Кирилл</option>
-          </Select>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Select
+                label={L('Yozuv alifbosi')}
+                value={settings.script}
+                onChange={(e) => void update({ script: e.target.value as ScriptMode })}
+              >
+                <option value="latn">Lotin</option>
+                <option value="cyrl">Кирилл</option>
+              </Select>
 
-          <Select
-            label={L('Eslatma ohangi')}
-            value={settings.reminderTone}
-            onChange={(e) => void update({ reminderTone: e.target.value as ReminderTone })}
-          >
-            <option value="soft">{L('Yumshoq (hurmat)')}</option>
-            <option value="neutral">{L('Neytral')}</option>
-            <option value="strict">{L("Qat'iy")}</option>
-          </Select>
-        </div>
+              <Select
+                label={L('Eslatma ohangi')}
+                value={settings.reminderTone}
+                onChange={(e) => void update({ reminderTone: e.target.value as ReminderTone })}
+              >
+                <option value="soft">{L('Yumshoq (hurmat)')}</option>
+                <option value="neutral">{L('Neytral')}</option>
+                <option value="strict">{L("Qat'iy")}</option>
+              </Select>
+            </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <Select
-            label={L('Ovozli javob (TTS)')}
-            value={settings.ttsEnabled ? 'on' : 'off'}
-            onChange={(e) => void update({ ttsEnabled: e.target.value === 'on' })}
-          >
-            <option value="on">{L('Yoqilgan')}</option>
-            <option value="off">{L('O‘chirilgan')}</option>
-          </Select>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Select
+                label={L('Ovozli javob (TTS)')}
+                value={settings.ttsEnabled ? 'on' : 'off'}
+                onChange={(e) => void update({ ttsEnabled: e.target.value === 'on' })}
+              >
+                <option value="on">{L('Yoqilgan')}</option>
+                <option value="off">{L('O‘chirilgan')}</option>
+              </Select>
 
-          <Select
-            label={L('Foydalanuvchi roli')}
-            value={role}
-            onChange={(e) => void handleRoleChange(e.target.value as UserRole)}
-          >
-            <option value="owner">{L('Do‘kon egasi')}</option>
-            <option value="staff">{L('Sotuvchi')}</option>
-          </Select>
-        </div>
+              <Select
+                label={L('Foydalanuvchi roli')}
+                value={role}
+                onChange={(e) => void handleRoleChange(e.target.value as UserRole)}
+              >
+                <option value="owner">{L('Do‘kon egasi')}</option>
+                <option value="staff">{L('Sotuvchi')}</option>
+              </Select>
+            </div>
 
-        {role === 'owner' && (
-          <Input
-            label={L('AI Proxy URL (ixtiyoriy, V2)')}
-            value={settings.aiProxyUrl}
-            onChange={(e) => void update({ aiProxyUrl: e.target.value })}
-            placeholder="https://.../functions/v1/ai-agent"
-          />
+            <Input
+              label={L('AI Proxy URL (ixtiyoriy, V2)')}
+              value={settings.aiProxyUrl}
+              onChange={(e) => void update({ aiProxyUrl: e.target.value })}
+              placeholder="https://.../functions/v1/ai-agent"
+            />
+          </>
+        ) : (
+          <div className="space-y-2.5">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {L("Sotuvchi rejimida hisobotlar, narx o'zgartirish va sozlamalar yopiq.")}
+            </p>
+            <Button variant="secondary" className="w-full" onClick={() => void handleRoleChange('owner')}>
+              <ShieldCheck className="h-4 w-4" />
+              {L("Do'kon egasiga o'tish (PIN)")}
+            </Button>
+          </div>
         )}
 
         <Button variant="danger" className="w-full" onClick={lock}>

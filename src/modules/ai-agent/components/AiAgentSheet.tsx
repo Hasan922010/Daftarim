@@ -82,6 +82,8 @@ export function AiAgentSheet({
       const outcome = await runAgentPrompt(clean, {
         shopName,
         aiProxyUrl: settings.aiProxyUrl,
+        role: profile?.role ?? 'owner',
+        usdRate: settings.usdRate,
       });
       await handleOutcome(outcome);
     } catch (err) {
@@ -176,6 +178,8 @@ export function AiAgentSheet({
                     const out = await executeToolCall(confirmation.call, {
                       shopName,
                       confirmed: true,
+                      role: profile?.role ?? 'owner',
+                      usdRate: settings.usdRate,
                     });
                     setConfirmation(null);
                     await handleOutcome(out);
@@ -202,7 +206,11 @@ export function AiAgentSheet({
                             args: { ...disambiguation.call.args, ...opt.patchArgs },
                           };
                           setDisambiguation(null);
-                          const out = await executeToolCall(patched, { shopName });
+                          const out = await executeToolCall(patched, {
+                            shopName,
+                            role: profile?.role ?? 'owner',
+                            usdRate: settings.usdRate,
+                          });
                           await handleOutcome(out);
                         }}
                       >

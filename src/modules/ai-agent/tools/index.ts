@@ -1,0 +1,70 @@
+import type { AiToolName } from '../types';
+import { getAnalyticsTool, navigateAndFilterTool, undoLastActionTool } from './analytics.tools';
+import {
+  createOrUpdateCustomerTool,
+  createOrUpdateSupplierTool,
+  deleteCustomerTool,
+  deleteSupplierTool,
+  getCustomerInfoTool,
+  mergeCustomersTool,
+} from './customer.tools';
+import {
+  addDebtTool,
+  addSupplierTransactionTool,
+  deleteTransactionTool,
+  recordPaymentTool,
+  updateDueDateTool,
+} from './debt.tools';
+import {
+  addStockInTool,
+  createOrUpdateProductTool,
+  deleteProductTool,
+  findProductTool,
+  getLowStockTool,
+} from './inventory.tools';
+import { exportReportTool, prepareReminderTool } from './report.tools';
+import { createSaleTool, refundSaleTool } from './sales.tools';
+import type { ToolHandler } from './shared';
+
+export { stripNulls, type ToolContext } from './shared';
+
+export const OWNER_ONLY_TOOLS = new Set<AiToolName>([
+  'create_or_update_product',
+  'delete_product',
+  'add_stock_in',
+  'refund_sale',
+  'delete_transaction',
+  'delete_customer',
+  'merge_customers',
+  'create_or_update_supplier',
+  'add_supplier_transaction',
+  'delete_supplier',
+  'export_report',
+  'get_analytics',
+]);
+
+export const TOOL_HANDLERS: Record<AiToolName, ToolHandler> = {
+  add_stock_in: addStockInTool,
+  create_sale: createSaleTool,
+  refund_sale: refundSaleTool,
+  find_product: findProductTool,
+  get_low_stock: getLowStockTool,
+  create_or_update_product: createOrUpdateProductTool,
+  delete_product: deleteProductTool,
+  add_debt: addDebtTool,
+  record_payment: recordPaymentTool,
+  update_due_date: updateDueDateTool,
+  delete_transaction: deleteTransactionTool,
+  create_or_update_customer: createOrUpdateCustomerTool,
+  get_customer_info: getCustomerInfoTool,
+  delete_customer: deleteCustomerTool,
+  merge_customers: mergeCustomersTool,
+  create_or_update_supplier: createOrUpdateSupplierTool,
+  add_supplier_transaction: addSupplierTransactionTool,
+  delete_supplier: deleteSupplierTool,
+  get_analytics: getAnalyticsTool,
+  prepare_reminder: prepareReminderTool,
+  export_report: exportReportTool,
+  navigate_and_filter: navigateAndFilterTool,
+  undo_last_action: undoLastActionTool,
+};
