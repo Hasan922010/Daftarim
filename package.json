@@ -7,16 +7,11 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "start": "node server/index.mjs",
-    "cap:sync": "npm run build && npx cap sync android",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@capacitor/android": "^8.0.0",
-    "@capacitor/core": "^8.0.0",
-    "@capacitor/filesystem": "^8.0.0",
-    "@capacitor/share": "^8.0.0",
     "dexie": "^4.0.11",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
@@ -29,7 +24,6 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.0.0",
     "@tailwindcss/vite": "^4.0.9",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",

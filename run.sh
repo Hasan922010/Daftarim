@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PORT="${PORT:-4173}"
+export PORT
 
 if [ ! -d dist ]; then
   npm run build
@@ -19,4 +20,4 @@ if [ -n "$LAN_IP" ]; then
   echo "Telefon (mahalliy Wi-Fi): http://${LAN_IP}:${PORT}/"
 fi
 
-exec node ./node_modules/vite/bin/vite.js preview --host 0.0.0.0 --port "$PORT"
+exec node server/index.mjs
