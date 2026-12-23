@@ -20,6 +20,7 @@ import { WebSpeechSttFallback } from '@/modules/speech/stt/webspeech-stt.fallbac
 import { concatFloat32Chunks, LocalTtsAdapter } from '@/modules/speech/tts/local-tts.adapter';
 import { supplierService } from '@/modules/suppliers';
 import { db } from '@/shared/db/database';
+import { flushSyncQueue } from '@/shared/db/sync-queue';
 import { hashPin, sha256Fallback, verifyPin } from '@/shared/lib/crypto';
 import { localDateKey } from '@/shared/lib/format';
 
@@ -311,6 +312,24 @@ describe('Speech secure-context and permission guards', () => {
     const errRes = await runAgentPrompt('salom nima gaplar', opts);
     expect(errRes.status).toBe('error');
     expect(errRes.reply).toContain('401');
+
+    // Sync queue flushes pending items and removes acknowledged entries.
+    await customerService.create({ name: 'Sync Mijoz' });
+    const queuedCount = await db.syncQueue.count();
+    expect(queuedCount).toBeGreaterThanOrEqual(1);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { items: Array<{ id: string }> };
+        return {
+          ok: true,
+          json: async () => ({ syncedIds: body.items.map((i) => i.id) }),
+        };
+      })
+    );
+    const flushed = await flushSyncQueue('https://example.com');
+    expect(flushed).toBe(queuedCount);
+    expect(await db.syncQueue.count()).toBe(0);
 
     vi.unstubAllGlobals();
   });
