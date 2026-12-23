@@ -37,7 +37,17 @@ export function CartPanel({
       ? Number(receivedCash) - totalAmount
       : 0;
 
+  const mixedDebt =
+    paymentMethod === 'mixed'
+      ? Math.max(0, totalAmount - Number(mixedCash || 0) - Number(mixedCard || 0))
+      : 0;
+  const needsCustomer = (paymentMethod === 'debt' || mixedDebt > 0) && !customerId;
+
   const handleCompleteSale = async () => {
+    if (needsCustomer) {
+      showToast('Nasiya uchun mijozni tanlang', 'error');
+      return;
+    }
     setBusy(true);
     try {
       const paidCash =
@@ -79,6 +89,8 @@ export function CartPanel({
       );
 
       clear();
+      setCustomerId('');
+      setDueDate('');
       setReceivedCash('');
       setMixedCash('');
       setMixedCard('');
@@ -121,7 +133,18 @@ export function CartPanel({
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
-              <span className="w-7 text-center text-sm font-semibold">{item.quantity}</span>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                aria-label={`${item.product.name} miqdori`}
+                value={item.quantity}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (Number.isFinite(val)) setQty(item.product.id, val);
+                }}
+                className="h-9 w-12 rounded-lg border border-slate-300 bg-white text-center text-sm font-semibold dark:border-slate-600 dark:bg-slate-900"
+              />
               <button
                 type="button"
                 aria-label={`${item.product.name} miqdorini ko'paytirish`}
@@ -182,26 +205,53 @@ export function CartPanel({
       )}
 
       {paymentMethod === 'cash' && (
-        <div className="grid grid-cols-2 items-end gap-2.5">
-          <Input
-            label="Berilgan naqd"
-            type="number"
-            value={receivedCash}
-            onChange={(e) => setReceivedCash(e.target.value)}
-            placeholder={String(totalAmount)}
-          />
-          <div className="rounded-xl bg-slate-100 p-2.5 text-sm dark:bg-slate-800">
-            <span className="text-xs text-slate-500">Qaytim (sdacha): </span>
-            <span className="font-bold">{formatCurrency(change, currency)}</span>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 items-end gap-2.5">
+            <Input
+              label="Berilgan naqd"
+              type="number"
+              value={receivedCash}
+              onChange={(e) => setReceivedCash(e.target.value)}
+              placeholder={String(totalAmount)}
+            />
+            <div className="rounded-xl bg-slate-100 p-2.5 text-sm dark:bg-slate-800">
+              <span className="text-xs text-slate-500">Qaytim (sdacha): </span>
+              <span className="font-bold">{formatCurrency(change, currency)}</span>
+            </div>
           </div>
+          {currency === 'UZS' && (
+            <div className="flex flex-wrap gap-1.5">
+              {[totalAmount, 20000, 50000, 100000].map((amt, idx) => (
+                <button
+                  key={`${idx}-${amt}`}
+                  type="button"
+                  onClick={() => setReceivedCash(String(amt))}
+                  className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  {idx === 0 ? 'Aniq' : formatCurrency(amt, 'UZS')}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {paymentMethod === 'mixed' && (
-        <div className="grid grid-cols-2 gap-2.5">
-          <Input label="Naqd qismi" type="number" value={mixedCash} onChange={(e) => setMixedCash(e.target.value)} />
-          <Input label="Karta qismi" type="number" value={mixedCard} onChange={(e) => setMixedCard(e.target.value)} />
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <Input label="Naqd qismi" type="number" value={mixedCash} onChange={(e) => setMixedCash(e.target.value)} />
+            <Input label="Karta qismi" type="number" value={mixedCard} onChange={(e) => setMixedCard(e.target.value)} />
+          </div>
+          <p className={`text-xs font-medium ${mixedDebt > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
+            Qarzga tushadi: {formatCurrency(mixedDebt, currency)}
+          </p>
         </div>
+      )}
+
+      {needsCustomer && (
+        <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+          Nasiya qismini yozish uchun yuqoridan mijozni tanlang.
+        </p>
       )}
 
       <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-slate-800">
@@ -209,7 +259,7 @@ export function CartPanel({
           <p className="text-xs text-slate-500">Jami to'lov</p>
           <p className="text-xl font-bold">{formatCurrency(totalAmount, currency)}</p>
         </div>
-        <Button size="lg" disabled={busy} onClick={() => void handleCompleteSale()}>
+        <Button size="lg" disabled={busy || needsCustomer} onClick={() => void handleCompleteSale()}>
           {busy ? 'Saqlanmoqda...' : 'Sotuvni yakunlash'}
         </Button>
       </div>
