@@ -74,8 +74,15 @@ export class LocalSttAdapter implements SttProvider {
     signal.throwIfAborted();
 
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const context = new AudioContext();
-    await context.audioWorklet.addModule(SPEECH_CONFIG.stt.microphoneWorkletUrl);
+    let context: AudioContext | undefined;
+    try {
+      context = new AudioContext();
+      await context.audioWorklet.addModule(SPEECH_CONFIG.stt.microphoneWorkletUrl);
+    } catch (err) {
+      stream.getTracks().forEach((t) => t.stop());
+      void context?.close();
+      throw err;
+    }
 
     const worker = this.worker!;
     const source = context.createMediaStreamSource(stream);

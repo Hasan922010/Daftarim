@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bot, Send, Sparkles, X } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import { useSettingsStore } from '@/modules/settings';
@@ -36,6 +36,12 @@ export function AiAgentSheet({
   const profile = useAuthStore((s) => s.profile);
   const settings = useSettingsStore((s) => s.settings);
   const shopName = profile?.shopName ?? settings.shopName;
+
+  useEffect(() => {
+    if (open && settings.ttsEnabled) {
+      speechService.warmUp();
+    }
+  }, [open, settings.ttsEnabled]);
 
   const pushMessage = (role: 'user' | 'assistant', text: string) => {
     setMessages((prev) => [...prev.slice(-14), { id: newId(), role, text, createdAt: nowIso() }]);
@@ -84,7 +90,6 @@ export function AiAgentSheet({
   };
 
   const handleVoiceStart = async () => {
-    speechService.warmUp();
     setSpeechStatus('loading');
     try {
       const text = await speechService.listen({

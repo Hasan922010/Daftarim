@@ -19,7 +19,7 @@ export class PocketTTS {
     const names = ["text_conditioner", "flow_lm_main", "flow_lm_flow", "mimi_decoder"];
     this.s = {};
     let done = 0;
-    for (const n of names) {
+    await Promise.all(names.map(async (n) => {
       const r = await get(`${n}_int8.onnx`);
       const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts = [];
       let got = 0;
@@ -27,7 +27,7 @@ export class PocketTTS {
       const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
       done += got;
       this.s[n] = await ort.InferenceSession.create(buf, opts);
-    }
+    }));
     this.voices = {};
     for (const [v, shape] of Object.entries(this.meta.voice_shapes)) {
       const data = new Float32Array(await (await get(`voices/${v}.bin`)).arrayBuffer());

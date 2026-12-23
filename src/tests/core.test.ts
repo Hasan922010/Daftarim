@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { executeToolCall, parseOfflineCommand, parseUzbekAmount } from '@/modules/ai-agent';
 import { authService, useAuthStore } from '@/modules/auth';
 import { customerService } from '@/modules/customers';
@@ -7,9 +7,13 @@ import { inventoryService } from '@/modules/inventory';
 import { ledgerService, undoManager } from '@/modules/ledger';
 import { backupService } from '@/modules/reports';
 import { salesService } from '@/modules/sales';
+import { speechService } from '@/modules/speech';
+import { LocalSttAdapter } from '@/modules/speech/stt/local-stt.adapter';
+import { WebSpeechSttFallback } from '@/modules/speech/stt/webspeech-stt.fallback';
+import { concatFloat32Chunks, LocalTtsAdapter } from '@/modules/speech/tts/local-tts.adapter';
 import { supplierService } from '@/modules/suppliers';
 import { db } from '@/shared/db/database';
-import { hashPin, verifyPin } from '@/shared/lib/crypto';
+import { hashPin, sha256Fallback, verifyPin } from '@/shared/lib/crypto';
 import { localDateKey } from '@/shared/lib/format';
 
 beforeEach(async () => {
@@ -28,6 +32,9 @@ beforeEach(async () => {
 
 describe('PIN hashing security & role switch', () => {
   it('hashes and verifies 6-digit PIN and requires PIN to restore owner role', async () => {
+    expect(sha256Fallback(new TextEncoder().encode('abc'))).toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
     const hash = await hashPin('123456');
     expect(await verifyPin('123456', hash)).toBe(true);
     expect(await verifyPin('654321', hash)).toBe(false);
@@ -170,5 +177,58 @@ describe('AI Offline Parser, Dispatcher Gates & Backup/Date helpers', () => {
     await backupService.importJson(json);
     expect(await db.auditLogs.count()).toBe(0);
     expect(localDateKey(new Date(2026, 11, 23, 0, 30, 0))).toBe('2026-12-23');
+  });
+});
+
+describe('Speech secure-context and permission guards', () => {
+  it('blocks insecure HTTP origins and does not fall back on NotAllowedError', async () => {
+    const fallbackSpy = vi.spyOn(WebSpeechSttFallback.prototype, 'listen');
+    vi.stubGlobal('window', { isSecureContext: false });
+
+    await expect(
+      speechService.listen({ onStart: () => {}, onFinish: () => {} })
+    ).rejects.toThrow(/HTTPS/i);
+    expect(fallbackSpy).not.toHaveBeenCalled();
+
+    vi.stubGlobal('window', { isSecureContext: true });
+    const denied = new Error('Permission denied');
+    denied.name = 'NotAllowedError';
+    const localSpy = vi.spyOn(LocalSttAdapter.prototype, 'listen').mockRejectedValueOnce(denied);
+
+    await expect(
+      speechService.listen({ onStart: () => {}, onFinish: () => {} })
+    ).rejects.toThrow(/ruxsat/i);
+    expect(localSpy).toHaveBeenCalledTimes(1);
+    expect(fallbackSpy).not.toHaveBeenCalled();
+
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('merges TTS chunks cleanly and cancels active speech before starting new speech', async () => {
+    const merged = concatFloat32Chunks([new Float32Array([1, 2]), new Float32Array([3, 4])]);
+    expect(Array.from(merged)).toEqual([1, 2, 3, 4]);
+
+    let firstAborted = false;
+    const speakSpy = vi
+      .spyOn(LocalTtsAdapter.prototype, 'speak')
+      .mockImplementationOnce(
+        (_text, signal) =>
+          new Promise<void>((resolve) => {
+            signal.addEventListener('abort', () => {
+              firstAborted = true;
+              resolve();
+            });
+          })
+      )
+      .mockResolvedValueOnce();
+
+    const p1 = speechService.speak('Birinchi javob');
+    await speechService.speak('Ikkinchi javob');
+    await p1;
+
+    expect(firstAborted).toBe(true);
+    expect(speakSpy).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
   });
 });

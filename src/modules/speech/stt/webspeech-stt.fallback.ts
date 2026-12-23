@@ -69,7 +69,13 @@ export class WebSpeechSttFallback implements SttProvider {
       rec.onerror = (ev) => {
         if (!settled) {
           settled = true;
-          reject(new Error(`Ovoz xatoligi: ${ev.error}`));
+          const msg =
+            ev.error === 'not-allowed' || ev.error === 'service-not-allowed'
+              ? 'Mikrofonga ruxsat berilmadi yoki HTTPS talab qilinadi.'
+              : ev.error === 'audio-capture'
+                ? 'Mikrofon topilmadi.'
+                : `Ovoz xatoligi: ${ev.error}`;
+          reject(new Error(msg));
         }
       };
 

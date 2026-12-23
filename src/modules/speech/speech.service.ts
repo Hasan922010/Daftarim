@@ -33,7 +33,14 @@ export const speechService = {
   },
 
   async listen(controls: SttListenControls): Promise<string> {
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      throw new Error(
+        "Ovozli kiritish uchun HTTPS yoki localhost kerak. Buyruqni pastda matn qilib yozishingiz mumkin."
+      );
+    }
+
     this.stop();
+    localTts.suspend();
     const controller = new AbortController();
     activeAbort = controller;
 
@@ -53,6 +60,9 @@ export const speechService = {
       return await localStt.listen(controller.signal, wrappedControls);
     } catch (err) {
       if (controller.signal.aborted) throw err;
+      if (err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+        throw new Error('Mikrofonga ruxsat berilmadi. Brauzer sozlamasidan ruxsat bering.');
+      }
       return await fallbackStt.listen(controller.signal, wrappedControls);
     } finally {
       if (activeAbort === controller) {
@@ -64,6 +74,7 @@ export const speechService = {
 
   async speak(text: string, onPlaying?: () => void): Promise<void> {
     if (!text.trim()) return;
+    this.stop();
     const controller = new AbortController();
     activeAbort = controller;
     try {
