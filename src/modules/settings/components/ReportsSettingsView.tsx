@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, Lock, Moon, Sun, Upload } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import {
@@ -8,15 +8,20 @@ import {
   exportToExcel,
 } from '@/modules/reports';
 import { useSettingsStore, type ReminderTone } from '@/modules/settings';
-import type { ScriptMode } from '@/shared/lib/i18n';
+import { localize, type ScriptMode } from '@/shared/lib/i18n';
 import type { UserRole } from '@/shared/types/common';
-import { Button, Card, Input, Select, useToast } from '@/shared/ui/primitives';
+import { Button, Card, Input, Modal, Select, useToast } from '@/shared/ui/primitives';
 
 export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => void }) {
   const { settings, update } = useSettingsStore();
   const { profile, lock, switchRole } = useAuthStore();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
+  const [pinInput, setPinInput] = useState('');
   const { showToast } = useToast();
+
+  const role = profile?.role ?? 'owner';
+  const L = (text: string) => localize(text, settings.script);
 
   const handleImportJson = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -24,76 +29,105 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
     try {
       const text = await file.text();
       await backupService.importJson(text);
-      showToast('Zaxira nusxa muvaffaqiyatli tiklandi', 'success');
+      showToast(L('Zaxira nusxa muvaffaqiyatli tiklandi'), 'success');
       onDataChanged();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Fayl formati noto'g'ri", 'error');
+      showToast(err instanceof Error ? err.message : L("Fayl formati noto'g'ri"), 'error');
     } finally {
       e.target.value = '';
     }
   };
 
+  const handleRoleChange = async (nextRole: UserRole) => {
+    if (role === 'staff' && nextRole === 'owner') {
+      setPinInput('');
+      setPinModalOpen(true);
+      return;
+    }
+    await switchRole(nextRole);
+  };
+
+  const handleConfirmOwnerPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await switchRole('owner', pinInput);
+    if (!ok) {
+      showToast(L("PIN kod noto'g'ri"), 'error');
+      return;
+    }
+    setPinModalOpen(false);
+    setPinInput('');
+    showToast(L("Do'kon egasi rejimi yoqildi"), 'success');
+  };
+
   return (
     <div className="space-y-4">
-      <Card className="space-y-3">
-        <h3 className="font-semibold">Hisobotlar va Zaxira</h3>
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              const name = await exportToExcel();
-              showToast(`Saqlandi: ${name}`, 'success');
-            }}
-          >
-            <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
-            Excel (.xlsx)
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              const sum = await analyticsService.getDashboardSummary();
-              const name = exportDailyZReportPdf(profile?.shopName ?? settings.shopName, sum);
-              showToast(`Saqlandi: ${name}`, 'success');
-            }}
-          >
-            <FileText className="h-4 w-4 text-rose-600" />
-            PDF Z-Hisobot
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              const { fileName } = await backupService.exportJson();
-              showToast(`Backup: ${fileName}`, 'success');
-            }}
-          >
-            <Download className="h-4 w-4" />
-            JSON Backup
-          </Button>
-          <Button variant="secondary" onClick={() => fileRef.current?.click()}>
-            <Upload className="h-4 w-4" />
-            Tiklash (JSON)
-          </Button>
-          <input ref={fileRef} type="file" accept=".json" className="hidden" onChange={(e) => void handleImportJson(e)} />
-        </div>
-      </Card>
+      {role === 'owner' && (
+        <Card className="space-y-3">
+          <h3 className="font-semibold">{L('Hisobotlar va Zaxira')}</h3>
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                const name = await exportToExcel();
+                showToast(`${L('Saqlandi')}: ${name}`, 'success');
+              }}
+            >
+              <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+              Excel (.xlsx)
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                const sum = await analyticsService.getDashboardSummary();
+                const name = exportDailyZReportPdf(profile?.shopName ?? settings.shopName, sum);
+                showToast(`${L('Saqlandi')}: ${name}`, 'success');
+              }}
+            >
+              <FileText className="h-4 w-4 text-rose-600" />
+              {L('PDF Z-Hisobot')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                const { fileName } = await backupService.exportJson();
+                showToast(`Backup: ${fileName}`, 'success');
+              }}
+            >
+              <Download className="h-4 w-4" />
+              JSON Backup
+            </Button>
+            <Button variant="secondary" onClick={() => fileRef.current?.click()}>
+              <Upload className="h-4 w-4" />
+              {L('Tiklash (JSON)')}
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json"
+              className="hidden"
+              onChange={(e) => void handleImportJson(e)}
+            />
+          </div>
+        </Card>
+      )}
 
       <Card className="space-y-3">
-        <h3 className="font-semibold">Sozlamalar</h3>
+        <h3 className="font-semibold">{L('Sozlamalar')}</h3>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm">Mavzu (Yorug‘ / Tungi)</span>
+          <span className="text-sm">{L('Mavzu (Yorug‘ / Tungi)')}</span>
           <Button
             size="sm"
             variant="secondary"
             onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
           >
             {settings.theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            {settings.theme === 'dark' ? 'Yorug‘' : 'Tungi'}
+            {settings.theme === 'dark' ? L('Yorug‘') : L('Tungi')}
           </Button>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <Select
-            label="Yozuv alifbosi"
+            label={L('Yozuv alifbosi')}
             value={settings.script}
             onChange={(e) => void update({ script: e.target.value as ScriptMode })}
           >
@@ -102,48 +136,72 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
           </Select>
 
           <Select
-            label="Eslatma ohangi"
+            label={L('Eslatma ohangi')}
             value={settings.reminderTone}
             onChange={(e) => void update({ reminderTone: e.target.value as ReminderTone })}
           >
-            <option value="soft">Yumshoq (hurmat)</option>
-            <option value="neutral">Neytral</option>
-            <option value="strict">Qat'iy</option>
+            <option value="soft">{L('Yumshoq (hurmat)')}</option>
+            <option value="neutral">{L('Neytral')}</option>
+            <option value="strict">{L("Qat'iy")}</option>
           </Select>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <Select
-            label="Ovozli javob (TTS)"
+            label={L('Ovozli javob (TTS)')}
             value={settings.ttsEnabled ? 'on' : 'off'}
             onChange={(e) => void update({ ttsEnabled: e.target.value === 'on' })}
           >
-            <option value="on">Yoqilgan</option>
-            <option value="off">O‘chirilgan</option>
+            <option value="on">{L('Yoqilgan')}</option>
+            <option value="off">{L('O‘chirilgan')}</option>
           </Select>
 
           <Select
-            label="Foydalanuvchi roli"
-            value={profile?.role ?? 'owner'}
-            onChange={(e) => void switchRole(e.target.value as UserRole)}
+            label={L('Foydalanuvchi roli')}
+            value={role}
+            onChange={(e) => void handleRoleChange(e.target.value as UserRole)}
           >
-            <option value="owner">Do‘kon egasi</option>
-            <option value="staff">Sotuvchi</option>
+            <option value="owner">{L('Do‘kon egasi')}</option>
+            <option value="staff">{L('Sotuvchi')}</option>
           </Select>
         </div>
 
-        <Input
-          label="AI Proxy URL (ixtiyoriy, V2)"
-          value={settings.aiProxyUrl}
-          onChange={(e) => void update({ aiProxyUrl: e.target.value })}
-          placeholder="https://.../functions/v1/ai-agent"
-        />
+        {role === 'owner' && (
+          <Input
+            label={L('AI Proxy URL (ixtiyoriy, V2)')}
+            value={settings.aiProxyUrl}
+            onChange={(e) => void update({ aiProxyUrl: e.target.value })}
+            placeholder="https://.../functions/v1/ai-agent"
+          />
+        )}
 
         <Button variant="danger" className="w-full" onClick={lock}>
           <Lock className="h-4 w-4" />
-          Ilovani qulflash (PIN)
+          {L('Ilovani qulflash (PIN)')}
         </Button>
       </Card>
+
+      <Modal
+        open={pinModalOpen}
+        title={L("Do'kon egasi PIN kodi")}
+        onClose={() => setPinModalOpen(false)}
+      >
+        <form className="space-y-3" onSubmit={(e) => void handleConfirmOwnerPin(e)}>
+          <Input
+            label={L('6 raqamli PIN kod')}
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value)}
+            autoFocus
+            required
+          />
+          <Button type="submit" className="w-full">
+            {L('Tasdiqlash')}
+          </Button>
+        </form>
+      </Modal>
     </div>
   );
 }

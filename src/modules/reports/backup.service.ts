@@ -2,15 +2,24 @@ import { z } from 'zod';
 import { db } from '@/shared/db/database';
 import { nowIso, todayKey } from '@/shared/lib/format';
 
+const namedRowSchema = z.object({ id: z.string().min(1), name: z.string().min(1) }).passthrough();
+const amountRowSchema = z
+  .object({ id: z.string().min(1), amount: z.number().nonnegative() })
+  .passthrough();
+const saleRowSchema = z
+  .object({ id: z.string().min(1), totalAmount: z.number().nonnegative() })
+  .passthrough();
+const baseRowSchema = z.object({ id: z.string().min(1) }).passthrough();
+
 const backupPayloadSchema = z.object({
   version: z.literal(1),
   exportedAt: z.string(),
-  customers: z.array(z.record(z.unknown())),
-  suppliers: z.array(z.record(z.unknown())),
-  products: z.array(z.record(z.unknown())),
-  stockIns: z.array(z.record(z.unknown())),
-  sales: z.array(z.record(z.unknown())),
-  transactions: z.array(z.record(z.unknown())),
+  customers: z.array(namedRowSchema),
+  suppliers: z.array(namedRowSchema),
+  products: z.array(namedRowSchema),
+  stockIns: z.array(baseRowSchema),
+  sales: z.array(saleRowSchema),
+  transactions: z.array(amountRowSchema),
 });
 
 export const backupService = {
@@ -55,7 +64,16 @@ export const backupService = {
 
     await db.transaction(
       'rw',
-      [db.customers, db.suppliers, db.products, db.stockIns, db.sales, db.transactions],
+      [
+        db.customers,
+        db.suppliers,
+        db.products,
+        db.stockIns,
+        db.sales,
+        db.transactions,
+        db.auditLogs,
+        db.syncQueue,
+      ],
       async () => {
         await Promise.all([
           db.customers.clear(),
@@ -64,6 +82,8 @@ export const backupService = {
           db.stockIns.clear(),
           db.sales.clear(),
           db.transactions.clear(),
+          db.auditLogs.clear(),
+          db.syncQueue.clear(),
         ]);
         if (parsed.customers.length) await db.customers.bulkPut(parsed.customers as never[]);
         if (parsed.suppliers.length) await db.suppliers.bulkPut(parsed.suppliers as never[]);

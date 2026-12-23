@@ -444,7 +444,7 @@ export async function executeToolCall(
 
 export async function runAgentPrompt(
   prompt: string,
-  options: { shopName: string; aiProxyUrl: string; geminiApiKey: string }
+  options: { shopName: string; aiProxyUrl: string }
 ): Promise<AgentOutcome> {
   const trimmed = prompt.trim();
   if (!trimmed) return { status: 'error', reply: 'Buyruq matni kiritilmadi.' };

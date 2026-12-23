@@ -10,13 +10,21 @@ const localTts = new LocalTtsAdapter();
 const fallbackTts = new WebSpeechTtsFallback();
 
 let activeAbort: AbortController | null = null;
+let activeFinish: (() => void) | null = null;
 
 export const speechService = {
   warmUp(): void {
     localTts.warm();
   },
 
+  finishListening(): void {
+    const finish = activeFinish;
+    activeFinish = null;
+    finish?.();
+  },
+
   stop(): void {
+    activeFinish = null;
     activeAbort?.abort();
     activeAbort = null;
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -29,13 +37,28 @@ export const speechService = {
     const controller = new AbortController();
     activeAbort = controller;
 
+    const wrappedControls: SttListenControls = {
+      ...controls,
+      onStart: (finish) => {
+        activeFinish = finish;
+        controls.onStart(finish);
+      },
+      onFinish: () => {
+        activeFinish = null;
+        controls.onFinish();
+      },
+    };
+
     try {
-      return await localStt.listen(controller.signal, controls);
+      return await localStt.listen(controller.signal, wrappedControls);
     } catch (err) {
       if (controller.signal.aborted) throw err;
-      return await fallbackStt.listen(controller.signal, controls);
+      return await fallbackStt.listen(controller.signal, wrappedControls);
     } finally {
-      if (activeAbort === controller) activeAbort = null;
+      if (activeAbort === controller) {
+        activeAbort = null;
+        activeFinish = null;
+      }
     }
   },
 

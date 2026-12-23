@@ -7,6 +7,7 @@ import { InventoryView } from '@/modules/inventory';
 import { DashboardView } from '@/modules/reports';
 import { PosView } from '@/modules/sales';
 import { ReportsSettingsView, useSettingsStore } from '@/modules/settings';
+import { localize } from '@/shared/lib/i18n';
 import { ToastProvider } from '@/shared/ui/primitives';
 
 type TabKey = 'dashboard' | 'pos' | 'customers' | 'inventory' | 'reports';
@@ -70,6 +71,7 @@ function MainShell() {
   }
 
   const refresh = () => setRefreshKey((k) => k + 1);
+  const L = (text: string) => localize(text, settings.script);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-xl flex-col pb-24">
@@ -77,7 +79,7 @@ function MainShell() {
         <div>
           <h1 className="text-base font-bold">{profile?.shopName ?? settings.shopName}</h1>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {profile?.role === 'staff' ? 'Sotuvchi rejimi' : "Do'kon egasi"}
+            {profile?.role === 'staff' ? L('Sotuvchi rejimi') : L("Do'kon egasi")}
           </p>
         </div>
         <div
@@ -88,7 +90,7 @@ function MainShell() {
           }`}
         >
           {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-          {online ? 'Onlayn' : 'Oflayn'}
+          {online ? L('Onlayn') : L('Oflayn')}
         </div>
       </header>
 
@@ -128,7 +130,7 @@ function MainShell() {
               }`}
             >
               <Icon className="h-5 w-5" />
-              <span>{label}</span>
+              <span>{L(label)}</span>
             </button>
           );
         })}

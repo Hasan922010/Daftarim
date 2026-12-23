@@ -66,7 +66,7 @@ export const undoManager = {
         } else if (latest.action === 'create_sale') {
           const snap = latest.afterSnapshot as { sale: SaleRecord; debtTxId?: string };
           const sale = await db.sales.get(snap.sale.id);
-          if (sale && !sale.deletedAt) {
+          if (sale && !sale.deletedAt && sale.status !== 'refunded') {
             for (const item of sale.items) {
               const p = await db.products.get(item.productId);
               if (p) {
@@ -78,20 +78,28 @@ export const undoManager = {
             const archivedSale = { ...touchSyncMeta(sale), deletedAt: nowIso() };
             await db.sales.put(archivedSale);
             await enqueueSync(db.syncQueue, 'sales', archivedSale.id, 'delete');
-          }
-          if (snap.debtTxId) {
-            const debtTx = await db.transactions.get(snap.debtTxId);
-            if (debtTx && !debtTx.deletedAt) {
-              const archivedTx = { ...touchSyncMeta(debtTx), deletedAt: nowIso() };
-              await db.transactions.put(archivedTx);
-              await enqueueSync(db.syncQueue, 'transactions', archivedTx.id, 'delete');
+            if (snap.debtTxId) {
+              const debtTx = await db.transactions.get(snap.debtTxId);
+              if (debtTx && !debtTx.deletedAt) {
+                const archivedTx = { ...touchSyncMeta(debtTx), deletedAt: nowIso() };
+                await db.transactions.put(archivedTx);
+                await enqueueSync(db.syncQueue, 'transactions', archivedTx.id, 'delete');
+              }
             }
           }
         } else if (latest.action === 'stock_in') {
           const before = latest.beforeSnapshot as { products: Product[] };
           const after = latest.afterSnapshot as { record: StockInRecord; createdTxId?: string };
-          for (const prevProd of before.products) {
-            const restored = touchSyncMeta(prevProd);
+          const prevMap = new Map(before.products.map((p) => [p.id, p]));
+          for (const item of after.record.items) {
+            const current = await db.products.get(item.productId);
+            if (!current) continue;
+            const prev = prevMap.get(item.productId);
+            const restored = {
+              ...touchSyncMeta(current),
+              stockQty: Math.max(0, Math.round((current.stockQty - item.quantity) * 1000) / 1000),
+              costPrice: prev ? prev.costPrice : current.costPrice,
+            };
             await db.products.put(restored);
             await enqueueSync(db.syncQueue, 'products', restored.id, 'upsert', restored);
           }

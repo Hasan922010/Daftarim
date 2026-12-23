@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Package, Plus, Truck } from 'lucide-react';
+import { useAuthStore } from '@/modules/auth';
 import { ledgerService, type EntityBalances } from '@/modules/ledger';
 import { supplierService, type Supplier } from '@/modules/suppliers';
 import { formatCurrency } from '@/shared/lib/format';
@@ -38,6 +39,7 @@ export function InventoryView({
   const [sName, setSName] = useState('');
   const [sPhone, setSPhone] = useState('');
 
+  const role = useAuthStore((s) => s.profile?.role ?? 'owner');
   const { showToast } = useToast();
 
   useEffect(() => {
@@ -115,13 +117,18 @@ export function InventoryView({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-200 p-1 dark:bg-slate-800">
+      <div className={`grid gap-2 rounded-2xl bg-slate-200 p-1 dark:bg-slate-800 ${role === 'owner' ? 'grid-cols-3' : 'grid-cols-2'}`}>
         {(
-          [
-            ['stock', 'Ombor'],
-            ['stockin', 'Kirim'],
-            ['suppliers', 'Firmalar'],
-          ] as const
+          role === 'owner'
+            ? ([
+                ['stock', 'Ombor'],
+                ['stockin', 'Kirim'],
+                ['suppliers', 'Firmalar'],
+              ] as const)
+            : ([
+                ['stock', 'Ombor'],
+                ['suppliers', 'Firmalar'],
+              ] as const)
         ).map(([k, label]) => (
           <button
             key={k}
@@ -140,10 +147,12 @@ export function InventoryView({
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold">Mahsulotlar ({products.length})</h3>
-            <Button size="sm" onClick={() => setAddProdOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Mahsulot
-            </Button>
+            {role === 'owner' && (
+              <Button size="sm" onClick={() => setAddProdOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Mahsulot
+              </Button>
+            )}
           </div>
           {products.length === 0 ? (
             <EmptyState

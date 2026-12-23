@@ -203,6 +203,13 @@ export const salesService = {
           }
         }
 
+        const saleAuditLogs = await db.auditLogs.where('entityId').equals(sale.id).toArray();
+        for (const log of saleAuditLogs) {
+          if (log.action === 'create_sale' && log.reversible) {
+            await db.auditLogs.put({ ...log, reversible: false });
+          }
+        }
+
         await db.auditLogs.put({
           id: newId(),
           shopId: DEFAULT_SHOP_ID,

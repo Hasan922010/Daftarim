@@ -12,10 +12,10 @@ interface AuthState {
   setup: (shopName: string, pin: string) => Promise<void>;
   unlock: (pin: string) => Promise<boolean>;
   lock: () => void;
-  switchRole: (role: UserRole) => Promise<void>;
+  switchRole: (role: UserRole, pin?: string) => Promise<boolean>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   profile: null,
   initialized: false,
   locked: true,
@@ -40,8 +40,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     return true;
   },
   lock: () => set((s) => (s.initialized ? { locked: true } : s)),
-  switchRole: async (role) => {
+  switchRole: async (role, pin) => {
+    const current = get().profile;
+    if (!current) return false;
+    if (current.role === 'staff' && role === 'owner') {
+      if (!pin) return false;
+      const valid = await authService.unlockWithPin(pin);
+      if (!valid) return false;
+    }
     const profile = await authService.setRole(role);
     if (profile) set({ profile });
+    return Boolean(profile);
   },
 }));

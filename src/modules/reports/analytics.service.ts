@@ -2,7 +2,7 @@ import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
 import { ledgerService } from '@/modules/ledger';
 import { salesService } from '@/modules/sales';
-import { todayKey } from '@/shared/lib/format';
+import { localDateKey, todayKey } from '@/shared/lib/format';
 
 export interface DailyChartPoint {
   date: string;
@@ -38,6 +38,7 @@ export const analyticsService = {
       ledgerService.listAllActive(),
     ]);
 
+    // shortcut: scans recent 500 sales and active transactions in memory; index by createdAt past ~10k rows
     const today = todayKey();
     let todaySalesUZS = 0;
     let todayProfitUZS = 0;
@@ -46,7 +47,7 @@ export const analyticsService = {
 
     for (const s of sales) {
       if (s.status !== 'completed') continue;
-      if (s.createdAt.slice(0, 10) !== today) continue;
+      if (localDateKey(s.createdAt) !== today) continue;
       if (s.currency === 'UZS') {
         todaySalesUZS += s.totalAmount;
         todayProfitUZS += s.grossProfit;
@@ -82,7 +83,7 @@ export const analyticsService = {
     for (let offset = 6; offset >= 0; offset--) {
       const d = new Date();
       d.setDate(d.getDate() - offset);
-      const dateStr = d.toISOString().slice(0, 10);
+      const dateStr = localDateKey(d);
       days.push({
         date: dateStr,
         label: dateStr.slice(5),
@@ -96,7 +97,7 @@ export const analyticsService = {
 
     for (const s of sales) {
       if (s.status !== 'completed' || s.currency !== 'UZS') continue;
-      const point = dayMap.get(s.createdAt.slice(0, 10));
+      const point = dayMap.get(localDateKey(s.createdAt));
       if (point) {
         point.salesUZS += s.totalAmount;
         point.profitUZS += s.grossProfit;
@@ -105,7 +106,7 @@ export const analyticsService = {
 
     for (const tx of transactions) {
       if (tx.entityType !== 'customer' || tx.currency !== 'UZS') continue;
-      const point = dayMap.get(tx.createdAt.slice(0, 10));
+      const point = dayMap.get(localDateKey(tx.createdAt));
       if (!point) continue;
       if (tx.type === 'debt') point.debtUZS += tx.amount;
       if (tx.type === 'payment') point.paidUZS += tx.amount;

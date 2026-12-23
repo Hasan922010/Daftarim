@@ -53,6 +53,9 @@ export default defineConfig({
       },
     }),
   ],
+  preview: {
+    allowedHosts: true,
+  },
   resolve: {
     alias: {
       '@': new URL('./src', import.meta.url).pathname,

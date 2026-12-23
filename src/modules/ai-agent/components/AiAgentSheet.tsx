@@ -76,7 +76,6 @@ export function AiAgentSheet({
       const outcome = await runAgentPrompt(clean, {
         shopName,
         aiProxyUrl: settings.aiProxyUrl,
-        geminiApiKey: settings.geminiApiKey,
       });
       await handleOutcome(outcome);
     } finally {
@@ -213,8 +212,7 @@ export function AiAgentSheet({
                 status={speechStatus}
                 onStart={() => void handleVoiceStart()}
                 onStop={() => {
-                  speechService.stop();
-                  setSpeechStatus('idle');
+                  speechService.finishListening();
                 }}
               />
               <form

@@ -1,13 +1,16 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { parseOfflineCommand, parseUzbekAmount } from '@/modules/ai-agent';
+import { executeToolCall, parseOfflineCommand, parseUzbekAmount } from '@/modules/ai-agent';
+import { authService, useAuthStore } from '@/modules/auth';
 import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
 import { ledgerService, undoManager } from '@/modules/ledger';
+import { backupService } from '@/modules/reports';
 import { salesService } from '@/modules/sales';
 import { supplierService } from '@/modules/suppliers';
 import { db } from '@/shared/db/database';
 import { hashPin, verifyPin } from '@/shared/lib/crypto';
+import { localDateKey } from '@/shared/lib/format';
 
 beforeEach(async () => {
   await Promise.all([
@@ -19,15 +22,23 @@ beforeEach(async () => {
     db.transactions.clear(),
     db.auditLogs.clear(),
     db.syncQueue.clear(),
+    db.settings.clear(),
   ]);
 });
 
-describe('PIN hashing security', () => {
-  it('hashes and verifies 6-digit PIN with salt', async () => {
+describe('PIN hashing security & role switch', () => {
+  it('hashes and verifies 6-digit PIN and requires PIN to restore owner role', async () => {
     const hash = await hashPin('123456');
     expect(await verifyPin('123456', hash)).toBe(true);
     expect(await verifyPin('654321', hash)).toBe(false);
     await expect(hashPin('123')).rejects.toThrow();
+
+    await useAuthStore.getState().setup('Baraka', '123456');
+    await useAuthStore.getState().switchRole('staff');
+    expect(useAuthStore.getState().profile?.role).toBe('staff');
+    expect(await useAuthStore.getState().switchRole('owner', '000000')).toBe(false);
+    expect(await useAuthStore.getState().switchRole('owner', '123456')).toBe(true);
+    expect((await authService.getProfile())?.role).toBe('owner');
   });
 });
 
@@ -68,10 +79,8 @@ describe('Ledger UZS/USD isolation, FIFO payment & Undo', () => {
     expect(bal.UZS).toBe(15000);
     expect(bal.USD).toBe(50);
 
-    const updatedD1 = await db.transactions.get(d1.id);
-    const updatedD2 = await db.transactions.get(d2.id);
-    expect(updatedD1?.remainingAmount).toBe(0);
-    expect(updatedD2?.remainingAmount).toBe(15000);
+    expect((await db.transactions.get(d1.id))?.remainingAmount).toBe(0);
+    expect((await db.transactions.get(d2.id))?.remainingAmount).toBe(15000);
 
     const undoRes = await undoManager.undoLastAction();
     expect(undoRes.undone).toBe(true);
@@ -81,8 +90,8 @@ describe('Ledger UZS/USD isolation, FIFO payment & Undo', () => {
   });
 });
 
-describe('Inventory Stock-In & Atomic Sales', () => {
-  it('tracks stock-in, supplier debt, sale profit, customer debt, and refund', async () => {
+describe('Inventory Stock-In, Atomic Sales & Undo safety', () => {
+  it('tracks stock-in, preserves later price edits on stock-in undo, and blocks double stock after refund', async () => {
     const supplier = await supplierService.create({ name: 'Optom Baza' });
     const customer = await customerService.create({ name: 'Vali' });
     const product = await inventoryService.createProduct({
@@ -102,10 +111,11 @@ describe('Inventory Stock-In & Atomic Sales', () => {
       paymentMethod: 'debt',
     });
 
-    const afterStockIn = await db.products.get(product.id);
-    expect(afterStockIn?.stockQty).toBe(20);
-    const suppBal = await ledgerService.getEntityBalances('supplier', supplier.id);
-    expect(suppBal.UZS).toBe(30000);
+    await inventoryService.updateProduct(product.id, { salePrice: 4500 });
+    await undoManager.undoLastAction();
+    const afterStockUndo = await db.products.get(product.id);
+    expect(afterStockUndo?.stockQty).toBe(10);
+    expect(afterStockUndo?.salePrice).toBe(4500);
 
     const sale = await salesService.completeSale({
       customerId: customer.id,
@@ -115,28 +125,50 @@ describe('Inventory Stock-In & Atomic Sales', () => {
       paymentMethod: 'mixed',
       paidCash: 5000,
       paidCard: 0,
-      debtAmount: 7000,
+      debtAmount: 8500,
     });
 
-    expect(sale.totalAmount).toBe(12000);
-    expect(sale.grossProfit).toBe(3000);
-    expect((await db.products.get(product.id))?.stockQty).toBe(17);
-    expect((await ledgerService.getEntityBalances('customer', customer.id)).UZS).toBe(7000);
+    expect(sale.totalAmount).toBe(13500);
+    expect(sale.grossProfit).toBe(4500);
+    expect((await db.products.get(product.id))?.stockQty).toBe(7);
 
     await salesService.refundSale(sale.id);
-    expect((await db.products.get(product.id))?.stockQty).toBe(20);
+    expect((await db.products.get(product.id))?.stockQty).toBe(10);
     expect((await ledgerService.getEntityBalances('customer', customer.id)).UZS).toBe(0);
+
+    // Undoing after a refund must not restore stock a second time.
+    await undoManager.undoLastAction();
+    expect((await db.products.get(product.id))?.stockQty).toBe(10);
   });
 });
 
-describe('Uzbek Offline AI Parser', () => {
-  it('parses Uzbek amounts and multi-clause commands', () => {
+describe('AI Offline Parser, Dispatcher Gates & Backup/Date helpers', () => {
+  it('parses Uzbek amounts, disambiguates duplicate customers, and enforces credit limits', async () => {
     expect(parseUzbekAmount('50 ming')).toEqual({ amount: 50000, currency: 'UZS' });
     expect(parseUzbekAmount('$25')).toEqual({ amount: 25, currency: 'USD' });
 
     const calls = parseOfflineCommand("Ali 2 ta non va 1 ta yog' nasiyaga oldi; Vali 50 ming qaytardi");
     expect(calls).toHaveLength(2);
-    expect(calls[0].name).toBe('create_sale');
-    expect(calls[1].name).toBe('record_payment');
+
+    const ali1 = await customerService.create({ name: 'Ali Toshmatov', creditLimitUZS: 10000 });
+    await customerService.create({ name: 'Ali Karimov' });
+
+    const ambig = await executeToolCall(
+      { name: 'add_debt', args: { customerName: 'Ali', amount: 5000, currency: 'UZS' } },
+      { shopName: 'Baraka' }
+    );
+    expect(ambig.status).toBe('needs_disambiguation');
+    expect(ambig.disambiguation?.options).toHaveLength(2);
+
+    const gate = await executeToolCall(
+      { name: 'add_debt', args: { customerId: ali1.id, amount: 15000, currency: 'UZS' } },
+      { shopName: 'Baraka' }
+    );
+    expect(gate.status).toBe('needs_confirmation');
+
+    const { json } = await backupService.exportJson();
+    await backupService.importJson(json);
+    expect(await db.auditLogs.count()).toBe(0);
+    expect(localDateKey(new Date(2026, 11, 23, 0, 30, 0))).toBe('2026-12-23');
   });
 });

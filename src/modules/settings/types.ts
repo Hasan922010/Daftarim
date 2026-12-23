@@ -12,7 +12,6 @@ export interface AppSettings {
   autoLockMinutes: number;
   reminderTone: ReminderTone;
   aiProxyUrl: string;
-  geminiApiKey: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -24,5 +23,4 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoLockMinutes: 5,
   reminderTone: 'soft',
   aiProxyUrl: '',
-  geminiApiKey: '',
 };

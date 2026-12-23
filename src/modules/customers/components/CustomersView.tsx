@@ -70,7 +70,12 @@ export function CustomersView({
     const b = balances.get(c.id) ?? { UZS: 0, USD: 0, overdueCount: 0, dueSoonCount: 0 };
     if (filter === 'overdue') return b.overdueCount > 0;
     if (filter === 'due_soon') return b.dueSoonCount > 0;
-    if (filter === 'over_limit') return Boolean(c.creditLimitUZS && b.UZS > c.creditLimitUZS);
+    if (filter === 'over_limit') {
+      return Boolean(
+        (c.creditLimitUZS && b.UZS > c.creditLimitUZS) ||
+          (c.creditLimitUSD && b.USD > c.creditLimitUSD)
+      );
+    }
     if (filter === 'clear') return b.UZS <= 0 && b.USD <= 0;
     return true;
   });
@@ -261,8 +266,12 @@ export function CustomersView({
                     remindersService.buildMessage({
                       customerName: selected.name,
                       shopName: settings.shopName,
-                      amount: Math.max(0, selectedBal.UZS),
-                      currency: 'UZS',
+                      amount:
+                        selectedBal.UZS <= 0 && selectedBal.USD > 0
+                          ? selectedBal.USD
+                          : Math.max(0, selectedBal.UZS),
+                      currency:
+                        selectedBal.UZS <= 0 && selectedBal.USD > 0 ? 'USD' : 'UZS',
                       dueDate: selectedBal.nextDueDate,
                       tone: settings.reminderTone,
                     })

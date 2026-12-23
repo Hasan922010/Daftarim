@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Package, RotateCcw, TrendingUp, Wallet } from 'lucide-react';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useAuthStore } from '@/modules/auth';
 import { undoManager } from '@/modules/ledger';
 import { useSettingsStore } from '@/modules/settings';
 import { formatCurrency } from '@/shared/lib/format';
@@ -18,6 +19,7 @@ export function DashboardView({
   onDataChanged: () => void;
 }) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const role = useAuthStore((s) => s.profile?.role ?? 'owner');
   const script = useSettingsStore((s) => s.settings.script);
   const { showToast } = useToast();
   const L = (text: string) => localize(text, script);
@@ -58,9 +60,11 @@ export function DashboardView({
             <span>{L('Bugungi savdo')}</span>
           </div>
           <p className="mt-1.5 text-lg font-bold">{formatCurrency(summary.todaySalesUZS, 'UZS')}</p>
-          <p className="text-xs text-teal-100">
-            {L('Foyda')}: {formatCurrency(summary.todayProfitUZS, 'UZS')}
-          </p>
+          {role === 'owner' && (
+            <p className="text-xs text-teal-100">
+              {L('Foyda')}: {formatCurrency(summary.todayProfitUZS, 'UZS')}
+            </p>
+          )}
         </Card>
 
         <Card>
@@ -118,23 +122,25 @@ export function DashboardView({
         </div>
       )}
 
-      <Card>
-        <h3 className="mb-3 text-sm font-semibold">{L('Oxirgi 7 kun: Savdo va Foyda (UZS)')}</h3>
-        <div className="h-48 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={summary.dailyChart}>
-              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-              <YAxis hide />
-              <Tooltip
-                formatter={(val: number) => formatCurrency(val, 'UZS')}
-                contentStyle={{ borderRadius: 12, fontSize: 12 }}
-              />
-              <Bar dataKey="salesUZS" name="Savdo" fill="#0f766e" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="profitUZS" name="Foyda" fill="#10b981" radius={[6, 6, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </Card>
+      {role === 'owner' && (
+        <Card>
+          <h3 className="mb-3 text-sm font-semibold">{L('Oxirgi 7 kun: Savdo va Foyda (UZS)')}</h3>
+          <div className="h-48 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={summary.dailyChart}>
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis hide />
+                <Tooltip
+                  formatter={(val: number) => formatCurrency(val, 'UZS')}
+                  contentStyle={{ borderRadius: 12, fontSize: 12 }}
+                />
+                <Bar dataKey="salesUZS" name="Savdo" fill="#0f766e" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="profitUZS" name="Foyda" fill="#10b981" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
