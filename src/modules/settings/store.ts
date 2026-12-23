@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { db } from '@/shared/db/database';
-import { DEFAULT_SETTINGS, type AppSettings } from './types';
+import { DEFAULT_SETTINGS, type AppSettings, type ThemeMode } from './types';
 
 const SETTINGS_KEY = 'app_settings';
 
@@ -11,8 +11,21 @@ interface SettingsState {
   update: (patch: Partial<AppSettings>) => Promise<void>;
 }
 
-function applyTheme(theme: 'light' | 'dark') {
-  if (typeof document === 'undefined') return;
+let themeCleanup: (() => void) | null = null;
+
+function applyTheme(theme: ThemeMode) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  themeCleanup?.();
+  themeCleanup = null;
+
+  if (theme === 'system') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => document.documentElement.classList.toggle('dark', mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    themeCleanup = () => mq.removeEventListener('change', sync);
+    return;
+  }
   document.documentElement.classList.toggle('dark', theme === 'dark');
 }
 

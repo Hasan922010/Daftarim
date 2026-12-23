@@ -15,11 +15,22 @@ import { useLiveVoice } from './useLiveVoice';
 export function AiAgentSheet({
   onDataChanged,
   onNavigate,
+  externalOpen,
+  onExternalOpenChange,
+  hideFab = false,
 }: {
   onDataChanged: () => void;
   onNavigate: (tab: string) => void;
+  externalOpen?: boolean;
+  onExternalOpenChange?: (open: boolean) => void;
+  hideFab?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = externalOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    setInternalOpen(next);
+    onExternalOpenChange?.(next);
+  };
   const [input, setInput] = useState('');
   const [speechStatus, setSpeechStatus] = useState<SpeechStatus>('idle');
   const [image, setImage] = useState<LlmAttachment | undefined>();
@@ -45,9 +56,12 @@ export function AiAgentSheet({
   const shopName = profile?.shopName ?? settings.shopName;
   const activeTurnRef = useRef<'user' | 'assistant' | null>(null);
 
-  const pushMessage = useCallback((role: 'user' | 'assistant', text: string) => {
+  const pushMessage = useCallback((role: 'user' | 'assistant', text: string, undoable = false) => {
     activeTurnRef.current = null;
-    setMessages((prev) => [...prev.slice(-14), { id: newId(), role, text, createdAt: nowIso() }]);
+    setMessages((prev) => [
+      ...prev.slice(-14),
+      { id: newId(), role, text, undoable, createdAt: nowIso() },
+    ]);
   }, []);
 
   const appendTranscript = useCallback((role: 'user' | 'assistant', chunk: string) => {
@@ -71,7 +85,7 @@ export function AiAgentSheet({
 
   const applyLiveOutcome = useCallback(
     (outcome: AgentOutcome) => {
-      pushMessage('assistant', outcome.reply);
+      pushMessage('assistant', outcome.reply, Boolean(outcome.undoable));
       setActionLink(outcome.actionLink ?? null);
       if (outcome.status === 'needs_confirmation' && outcome.confirmation) {
         setConfirmation(outcome.confirmation);
@@ -103,6 +117,12 @@ export function AiAgentSheet({
     onOutcome: applyLiveOutcome,
   });
 
+  const closeSheet = useCallback(() => {
+    stopLive();
+    speechService.stop();
+    setOpen(false);
+  }, [stopLive]);
+
   useEffect(() => {
     if (!open) return;
     if (settings.ttsEnabled) speechService.warmUp();
@@ -110,7 +130,12 @@ export function AiAgentSheet({
       .getDashboardSummary()
       .then((s) => setHints({ overdue: s.overdueCount, lowStock: s.lowStockCount }))
       .catch(() => {});
-  }, [open, settings.ttsEnabled]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeSheet();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, settings.ttsEnabled, closeSheet]);
 
   const speakIfEnabled = async (text: string) => {
     if (!settings.ttsEnabled) return;
@@ -199,20 +224,40 @@ export function AiAgentSheet({
     reader.readAsDataURL(file);
   };
 
+  const handleUndoLast = async () => {
+    const out = await executeToolCall(
+      { name: 'undo_last_action', args: {} },
+      { shopName, role: profile?.role ?? 'owner', usdRate: settings.usdRate }
+    );
+    await handleOutcome(out);
+  };
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label="AI Agentni ochish"
-        className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-teal-700 text-white shadow-lg shadow-teal-900/30 transition-transform hover:scale-105 active:scale-95"
-      >
-        <Sparkles className="h-6 w-6" />
-      </button>
+      {!hideFab && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="AI Agentni ochish"
+          className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-teal-700 text-white shadow-lg shadow-teal-900/30 transition-transform hover:scale-105 active:scale-95"
+        >
+          <Sparkles className="h-6 w-6" aria-hidden="true" />
+        </button>
+      )}
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4">
-          <div className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl dark:bg-slate-900">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeSheet();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="AI Yordamchi"
+            className="flex max-h-[88vh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 shadow-2xl sm:rounded-3xl dark:bg-slate-900"
+          >
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
@@ -227,11 +272,7 @@ export function AiAgentSheet({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  stopLive();
-                  speechService.stop();
-                  setOpen(false);
-                }}
+                onClick={closeSheet}
                 aria-label="Yopish"
                 className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
@@ -244,6 +285,7 @@ export function AiAgentSheet({
               confirmation={confirmation}
               disambiguation={disambiguation}
               actionLink={actionLink}
+              onUndoLast={() => void handleUndoLast()}
               onConfirm={async () => {
                 if (!confirmation) return;
                 const out = await executeToolCall(confirmation.call, {

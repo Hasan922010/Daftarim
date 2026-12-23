@@ -185,6 +185,6 @@ export const AI_TOOL_DECLARATIONS = [
     parameters: { type: 'object', properties: { dateFrom: str, dateTo: str } },
   },
   { name: 'export_report', description: 'Excel (.xlsx), PDF yoki JSON backup eksport qilish', parameters: { type: 'object', properties: { format: { type: 'string', enum: ['excel', 'pdf', 'json'] } }, required: ['format'] } },
-  { name: 'navigate_and_filter', description: "Ilovaning kerakli bo'limiga o'tish", parameters: { type: 'object', properties: { tab: { type: 'string', enum: ['dashboard', 'pos', 'customers', 'inventory', 'reports'] } }, required: ['tab'] } },
+  { name: 'navigate_and_filter', description: "Ilovaning kerakli bo'limiga o'tish", parameters: { type: 'object', properties: { tab: { type: 'string', enum: ['dashboard', 'pos', 'customers', 'inventory', 'reports', 'settings'] } }, required: ['tab'] } },
   { name: 'undo_last_action', description: 'Oxirgi bajarilgan amalni bekor qilish (Undo)', parameters: { type: 'object', properties: {} } },
 ];

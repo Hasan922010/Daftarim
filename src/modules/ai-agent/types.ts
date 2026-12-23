@@ -50,6 +50,7 @@ export interface PendingConfirmation {
 export interface AgentOutcome {
   status: 'done' | 'needs_confirmation' | 'needs_disambiguation' | 'error';
   reply: string;
+  undoable?: boolean;
   confirmation?: PendingConfirmation;
   disambiguation?: {
     question: string;
@@ -64,6 +65,7 @@ export interface ChatEntry {
   id: string;
   role: 'user' | 'assistant';
   text: string;
+  undoable?: boolean;
   createdAt: string;
 }
 

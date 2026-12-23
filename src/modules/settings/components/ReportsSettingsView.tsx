@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, FileSpreadsheet, FileText, Lock, Moon, ShieldCheck, Sun, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Lock, ShieldCheck, Upload } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import {
   analyticsService,
@@ -7,12 +7,18 @@ import {
   exportDailyZReportPdf,
   exportToExcel,
 } from '@/modules/reports';
-import { useSettingsStore, type ReminderTone } from '@/modules/settings';
+import { useSettingsStore, type ReminderTone, type ThemeMode } from '@/modules/settings';
 import { localize, type ScriptMode } from '@/shared/lib/i18n';
 import type { UserRole } from '@/shared/types/common';
 import { Button, Card, Input, Modal, Select, useToast } from '@/shared/ui/primitives';
 
-export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => void }) {
+export function ReportsSettingsView({
+  onDataChanged,
+  section = 'both',
+}: {
+  onDataChanged: () => void;
+  section?: 'reports' | 'settings' | 'both';
+}) {
   const { settings, update } = useSettingsStore();
   const { profile, lock, switchRole, setStaffPin } = useAuthStore();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -60,9 +66,12 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
     showToast(L("Do'kon egasi rejimi yoqildi"), 'success');
   };
 
+  const showReports = section === 'reports' || section === 'both';
+  const showSettings = section === 'settings' || section === 'both';
+
   return (
     <div className="space-y-4">
-      {role === 'owner' && (
+      {showReports && role === 'owner' && (
         <Card className="space-y-3">
           <h3 className="font-semibold">{L('Hisobotlar va Zaxira')}</h3>
           <div className="grid grid-cols-2 gap-2.5">
@@ -112,21 +121,28 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
         </Card>
       )}
 
-      <Card className="space-y-3">
+      {showReports && role === 'staff' && (
+        <Card>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {L("Hisobotlar va eksport faqat do'kon egasi uchun ruxsat etilgan.")}
+          </p>
+        </Card>
+      )}
+
+      {showSettings && (
+        <Card className="space-y-3">
         <h3 className="font-semibold">{role === 'owner' ? L('Sozlamalar') : L('Kirish va Rol')}</h3>
         {role === 'owner' ? (
           <>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm">{L('Mavzu (Yorug‘ / Tungi)')}</span>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => void update({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-              >
-                {settings.theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                {settings.theme === 'dark' ? L('Yorug‘') : L('Tungi')}
-              </Button>
-            </div>
+            <Select
+              label={L('Mavzu')}
+              value={settings.theme}
+              onChange={(e) => void update({ theme: e.target.value as ThemeMode })}
+            >
+              <option value="light">{L('Yorug‘')}</option>
+              <option value="dark">{L('Tungi')}</option>
+              <option value="system">{L('Tizim')}</option>
+            </Select>
 
             <div className="grid grid-cols-2 gap-2.5">
               <Select
@@ -240,6 +256,7 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
           {L('Ilovani qulflash (PIN)')}
         </Button>
       </Card>
+      )}
 
       <Modal
         open={pinModalOpen}

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ImagePlus, Radio, Send, Square } from 'lucide-react';
 import { PushToTalkButton, speechService, type SpeechStatus } from '@/modules/speech';
 import { Button } from '@/shared/ui/primitives';
@@ -27,6 +27,8 @@ export function AiChatComposer({
   onImagePick: (e: React.ChangeEvent<HTMLInputElement>) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [voiceMode, setVoiceMode] = useState<'ptt' | 'live'>('ptt');
+  const activeMode = liveActive ? 'live' : voiceMode;
 
   return (
     <div className="space-y-2.5">
@@ -53,22 +55,59 @@ export function AiChatComposer({
         </div>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <PushToTalkButton
-          status={speechStatus}
-          onStart={onVoiceStart}
-          onStop={() => speechService.finishListening()}
-        />
-        <Button
-          type="button"
-          variant={liveActive ? 'danger' : 'secondary'}
-          size="lg"
-          onClick={onToggleLive}
-          className="rounded-2xl"
+      <div className="space-y-2">
+        <div
+          role="tablist"
+          aria-label="Ovoz rejimi"
+          className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800"
         >
-          {liveActive ? <Square className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
-          <span>{liveActive ? 'Jonli tugatish' : 'Jonli suhbat'}</span>
-        </Button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === 'ptt'}
+            disabled={liveActive}
+            onClick={() => setVoiceMode('ptt')}
+            className={`min-h-[34px] rounded-lg transition-colors ${
+              activeMode === 'ptt'
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                : 'text-slate-500 hover:text-slate-800 disabled:opacity-50 dark:text-slate-400'
+            }`}
+          >
+            Qisqa buyruq (oflayn)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeMode === 'live'}
+            onClick={() => setVoiceMode('live')}
+            className={`min-h-[34px] rounded-lg transition-colors ${
+              activeMode === 'live'
+                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+            }`}
+          >
+            Jonli suhbat (AI)
+          </button>
+        </div>
+
+        {activeMode === 'ptt' ? (
+          <PushToTalkButton
+            status={speechStatus}
+            onStart={onVoiceStart}
+            onStop={() => speechService.finishListening()}
+          />
+        ) : (
+          <Button
+            type="button"
+            variant={liveActive ? 'danger' : 'primary'}
+            size="lg"
+            onClick={onToggleLive}
+            className="w-full rounded-2xl"
+          >
+            {liveActive ? <Square className="h-4 w-4" aria-hidden="true" /> : <Radio className="h-4 w-4" aria-hidden="true" />}
+            <span>{liveActive ? 'Jonli suhbatni tugatish' : 'Jonli suhbatni boshlash'}</span>
+          </Button>
+        )}
       </div>
 
       <form

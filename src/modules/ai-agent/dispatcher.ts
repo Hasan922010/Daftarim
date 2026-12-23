@@ -28,12 +28,15 @@ export async function executeToolCall(
   };
 
   try {
-    return await handler(call, {
+    const out = await handler(call, {
       shopName: options.shopName,
       confirmed: Boolean(options.confirmed),
       role,
       usdRate: options.usdRate ?? 12_850,
     });
+    const isUndoable =
+      out.status === 'done' && !READ_ONLY_TOOLS.has(call.name) && call.name !== 'undo_last_action';
+    return isUndoable ? { ...out, undoable: true } : out;
   } catch (err) {
     if (err instanceof ZodError) {
       return {
@@ -96,6 +99,7 @@ export async function runAgentPrompt(
   const replies: string[] = [];
   const readResults: Array<{ call: ToolCall; reply: string }> = [];
   let navigateTo: string | undefined;
+  let undoable = false;
 
   for (let i = 0; i < calls.length; i += 1) {
     const outcome = await executeToolCall(calls[i], {
@@ -114,6 +118,7 @@ export async function runAgentPrompt(
       };
     }
     if (outcome.navigateTo) navigateTo = outcome.navigateTo;
+    if (outcome.undoable) undoable = true;
     replies.push(outcome.reply);
     if (READ_ONLY_TOOLS.has(calls[i].name)) {
       readResults.push({ call: calls[i], reply: outcome.reply });
@@ -154,9 +159,10 @@ export async function runAgentPrompt(
               return out;
             }
             if (out.navigateTo) navigateTo = out.navigateTo;
+            if (out.undoable) undoable = true;
             replies.push(out.reply);
           }
-          return { status: 'done', reply: replies.join(' '), navigateTo };
+          return { status: 'done', reply: replies.join(' '), navigateTo, undoable };
         }
         if (followUp.text) {
           return { status: 'done', reply: followUp.text, navigateTo };
@@ -171,5 +177,6 @@ export async function runAgentPrompt(
     status: 'done',
     reply: replies.join(' '),
     navigateTo,
+    undoable,
   };
 }

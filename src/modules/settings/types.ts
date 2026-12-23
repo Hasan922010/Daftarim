@@ -1,6 +1,6 @@
 import type { ScriptMode } from '@/shared/lib/i18n';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'system';
 export type ReminderTone = 'soft' | 'neutral' | 'strict';
 
 export interface AppSettings {
