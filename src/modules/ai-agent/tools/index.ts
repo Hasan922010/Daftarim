@@ -1,11 +1,12 @@
 import type { AiToolName } from '../types';
-import { getAnalyticsTool, navigateAndFilterTool, undoLastActionTool } from './analytics.tools';
+import { getAnalyticsTool, getHistoryTool, navigateAndFilterTool, undoLastActionTool } from './analytics.tools';
 import {
   createOrUpdateCustomerTool,
   createOrUpdateSupplierTool,
   deleteCustomerTool,
   deleteSupplierTool,
   getCustomerInfoTool,
+  getSupplierInfoTool,
   mergeCustomersTool,
 } from './customer.tools';
 import {
@@ -22,7 +23,7 @@ import {
   findProductTool,
   getLowStockTool,
 } from './inventory.tools';
-import { exportReportTool, prepareReminderTool } from './report.tools';
+import { exportReportTool, manageSettingsTool, prepareReminderTool } from './report.tools';
 import { createSaleTool, refundSaleTool } from './sales.tools';
 import type { ToolHandler } from './shared';
 
@@ -32,7 +33,9 @@ export const READ_ONLY_TOOLS = new Set<AiToolName>([
   'find_product',
   'get_low_stock',
   'get_customer_info',
+  'get_supplier_info',
   'get_analytics',
+  'get_history',
 ]);
 
 export const OWNER_ONLY_TOOLS = new Set<AiToolName>([
@@ -48,6 +51,8 @@ export const OWNER_ONLY_TOOLS = new Set<AiToolName>([
   'delete_supplier',
   'export_report',
   'get_analytics',
+  'get_history',
+  'manage_settings',
   'undo_last_action',
 ]);
 
@@ -68,9 +73,12 @@ export const TOOL_HANDLERS: Record<AiToolName, ToolHandler> = {
   delete_customer: deleteCustomerTool,
   merge_customers: mergeCustomersTool,
   create_or_update_supplier: createOrUpdateSupplierTool,
+  get_supplier_info: getSupplierInfoTool,
   add_supplier_transaction: addSupplierTransactionTool,
   delete_supplier: deleteSupplierTool,
   get_analytics: getAnalyticsTool,
+  get_history: getHistoryTool,
+  manage_settings: manageSettingsTool,
   prepare_reminder: prepareReminderTool,
   export_report: exportReportTool,
   navigate_and_filter: navigateAndFilterTool,

@@ -46,11 +46,12 @@ export async function prepareAiContextAndTools(prompt: string, role: UserRole) {
     .split(' ')
     .filter((w) => w.length >= 2);
 
-  const [customers, products, suppliers, custBalances, recentSales] = await Promise.all([
+  const [customers, products, suppliers, custBalances, suppBalances, recentSales] = await Promise.all([
     customerService.list(),
     inventoryService.listProducts(),
     supplierService.list(),
     ledgerService.getAllBalancesMap('customer'),
+    ledgerService.getAllBalancesMap('supplier'),
     role === 'owner' ? salesService.listRecent(5) : Promise.resolve([]),
   ]);
 
@@ -87,7 +88,18 @@ export async function prepareAiContextAndTools(prompt: string, role: UserRole) {
         .map((p) => `${p.name} [${p.salePrice} ${p.currency}, qoldiq:${p.stockQty} ${p.unit}, id:${p.id}]`)
         .join(', ') || 'yoq'
     }.`,
-    `Firmalar: ${topSuppliers.map((s) => `${s.name} [${s.id}]`).join(', ') || 'yoq'}.`,
+    `Firmalar: ${
+      topSuppliers
+        .map((s) => {
+          const b = suppBalances.get(s.id);
+          const info =
+            b && b.UZS !== 0
+              ? ` ${b.UZS < 0 ? `avans:${formatCurrency(Math.abs(b.UZS), 'UZS')}` : `qarz:${formatCurrency(b.UZS, 'UZS')}`}`
+              : '';
+          return `${s.name}${info} [${s.id}]`;
+        })
+        .join(', ') || 'yoq'
+    }.`,
   ];
 
   if (role === 'owner') {

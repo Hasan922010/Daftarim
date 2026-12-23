@@ -121,8 +121,13 @@ export const AI_TOOL_DECLARATIONS = [
     parameters: { type: 'object', properties: { supplierId: str, supplierName: str, newName: str, phone: str, note: str } },
   },
   {
+    name: 'get_supplier_info',
+    description: "Yetkazib beruvchi (firma) qarz/avans balansi va tranzaksiya tarixini ko'rish; nom berilmasa barcha firmalar",
+    parameters: { type: 'object', properties: { supplierId: str, supplierName: str } },
+  },
+  {
     name: 'add_supplier_transaction',
-    description: "Yetkazib beruvchiga qarz yoki to'lov yozish",
+    description: "Yetkazib beruvchiga qarz yoki to'lov / avans yozish",
     parameters: {
       type: 'object',
       properties: { supplierId: str, supplierName: str, type: { type: 'string', enum: ['debt', 'payment'] }, amount: num, currency: cur, note: str },
@@ -133,6 +138,34 @@ export const AI_TOOL_DECLARATIONS = [
     name: 'delete_supplier',
     description: "Yetkazib beruvchini o'chirish",
     parameters: { type: 'object', properties: { supplierId: str, supplierName: str } },
+  },
+  {
+    name: 'get_history',
+    description: "Barcha operatsiyalar tarixi: tranzaksiyalar (mijoz/firma qarz va to'lovlar), sotuvlar, kirimlar yoki audit loglar (ID va sanalari bilan)",
+    parameters: {
+      type: 'object',
+      properties: {
+        scope: { type: 'string', enum: ['transactions', 'sales', 'stock_ins', 'audit', 'all'] },
+        entityName: str,
+        limit: num,
+      },
+    },
+  },
+  {
+    name: 'manage_settings',
+    description: "Ilova sozlamalarini ko'rish yoki o'zgartirish (mavzu, alifbo, dollar kursi, TTS, eslatma ohangi, avto-qulf, do'kon nomi)",
+    parameters: {
+      type: 'object',
+      properties: {
+        shopName: str,
+        theme: { type: 'string', enum: ['light', 'dark'] },
+        script: { type: 'string', enum: ['latn', 'cyrl'] },
+        reminderTone: { type: 'string', enum: ['soft', 'neutral', 'strict'] },
+        ttsEnabled: bool,
+        usdRate: num,
+        autoLockMinutes: num,
+      },
+    },
   },
   { name: 'prepare_reminder', description: 'Mijozga muloyim qarz eslatma matni tayyorlash', parameters: { type: 'object', properties: { customerId: str, customerName: str } } },
   { name: 'get_analytics', description: 'Bugungi savdo, yalpi foyda, jami qarzlar va sof balans statistikasi', parameters: { type: 'object', properties: {} } },

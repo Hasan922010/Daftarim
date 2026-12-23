@@ -171,6 +171,48 @@ export const createOrUpdateSupplierTool: ToolHandler = async (call) => {
   return { status: 'done', reply: `Yangi yetkazib beruvchi qo'shildi: ${created.name}.` };
 };
 
+export const getSupplierInfoTool: ToolHandler = async (call) => {
+  const id = call.args.supplierId ? String(call.args.supplierId) : undefined;
+  const name = call.args.supplierName ? String(call.args.supplierName) : undefined;
+  const fmtBal = (amt: number, cur: 'UZS' | 'USD') =>
+    amt < 0 ? `avans ${formatCurrency(Math.abs(amt), cur)}` : `qarz ${formatCurrency(amt, cur)}`;
+
+  if (!id && !name) {
+    const [list, balances] = await Promise.all([
+      supplierService.list(),
+      ledgerService.getAllBalancesMap('supplier'),
+    ]);
+    if (list.length === 0) return { status: 'done', reply: "Hozir yetkazib beruvchilar yo'q." };
+    const summary = list
+      .slice(0, 15)
+      .map((s) => {
+        const b = balances.get(s.id);
+        const uzs = b?.UZS ?? 0;
+        const usd = b?.USD ?? 0;
+        const parts = [fmtBal(uzs, 'UZS')];
+        if (usd !== 0) parts.push(fmtBal(usd, 'USD'));
+        return `${s.name} (${parts.join(', ')})`;
+      })
+      .join('; ');
+    return { status: 'done', reply: `Yetkazib beruvchilar (${list.length} ta): ${summary}.` };
+  }
+
+  const { supplier } = await resolveSupplier(id, name);
+  if (!supplier) return { status: 'error', reply: `Firma topilmadi: ${name ?? ''}` };
+  const [b, txs] = await Promise.all([
+    ledgerService.getEntityBalances('supplier', supplier.id),
+    ledgerService.listByEntity('supplier', supplier.id),
+  ]);
+  const history = txs
+    .slice(0, 8)
+    .map((t) => `${t.createdAt.slice(0, 10)}: ${t.type === 'debt' ? 'qarz' : "to'lov/avans"} ${formatCurrency(t.amount, t.currency)}${t.note ? ` [${t.note}]` : ''}`)
+    .join('; ');
+  return {
+    status: 'done',
+    reply: `${supplier.name}: ${fmtBal(b.UZS, 'UZS')}${b.USD !== 0 ? `, ${fmtBal(b.USD, 'USD')}` : ''}${supplier.phone ? `, tel: ${supplier.phone}` : ''}.${history ? ` Tarix: ${history}.` : ''}`,
+  };
+};
+
 export const deleteSupplierTool: ToolHandler = async (call, ctx) => {
   const id = call.args.supplierId ? String(call.args.supplierId) : undefined;
   const name = call.args.supplierName ? String(call.args.supplierName) : undefined;

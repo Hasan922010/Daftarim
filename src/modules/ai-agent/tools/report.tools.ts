@@ -1,7 +1,33 @@
+import { z } from 'zod';
 import { ledgerService } from '@/modules/ledger';
 import { remindersService } from '@/modules/reminders';
 import { analyticsService, exportDailyZReportPdf, exportToExcel } from '@/modules/reports';
+import { useSettingsStore, type AppSettings } from '@/modules/settings';
+import { formatCurrency } from '@/shared/lib/format';
 import { disambiguateCustomer, resolveCustomer, type ToolHandler } from './shared';
+
+const settingsPatchSchema = z.object({
+  shopName: z.string().min(1).optional(),
+  theme: z.enum(['light', 'dark']).optional(),
+  script: z.enum(['latn', 'cyrl']).optional(),
+  reminderTone: z.enum(['soft', 'neutral', 'strict']).optional(),
+  ttsEnabled: z.boolean().optional(),
+  usdRate: z.number().positive().optional(),
+  autoLockMinutes: z.number().nonnegative().optional(),
+});
+
+export const manageSettingsTool: ToolHandler = async (call) => {
+  const patch = settingsPatchSchema.parse(call.args) as Partial<AppSettings>;
+  const hasUpdates = Object.keys(patch).length > 0;
+  if (hasUpdates) {
+    await useSettingsStore.getState().update(patch);
+  }
+  const s = useSettingsStore.getState().settings;
+  return {
+    status: 'done',
+    reply: `${hasUpdates ? 'Sozlamalar yangilandi. ' : ''}Do'kon: ${s.shopName}, mavzu: ${s.theme}, alifbo: ${s.script}, dollar kursi: ${formatCurrency(s.usdRate, 'UZS')}, TTS: ${s.ttsEnabled ? 'yoqilgan' : "o'chirilgan"}, avto-qulf: ${s.autoLockMinutes} daqiqa.`,
+  };
+};
 
 export const exportReportTool: ToolHandler = async (call, ctx) => {
   const format = call.args.format === 'pdf' ? 'pdf' : 'excel';

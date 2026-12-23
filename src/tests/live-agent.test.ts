@@ -2,12 +2,14 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createLiveSession,
+  executeToolCall,
   handleLiveServerMessage,
   resolveLiveWsUrl,
   type AgentOutcome,
 } from '@/modules/ai-agent';
 import { customerService } from '@/modules/customers';
 import { ledgerService } from '@/modules/ledger';
+import { supplierService } from '@/modules/suppliers';
 import {
   computeRms,
   createNoiseGateState,
@@ -150,6 +152,43 @@ describe('Real-Time Live Client & ConfirmationGate', () => {
     expect(onTurnEnd).toHaveBeenCalledTimes(1);
     expect(outcomes.at(-1)?.reply).toContain('Tarix:');
     expect(outcomes.at(-1)?.reply).toMatch(/\d{4}-\d{2}-\d{2}: nasiya/);
+
+    // 5. Full app access tools: get_supplier_info, get_history & manage_settings
+    const supp = await supplierService.create({ name: 'Optom Plus' });
+    await ledgerService.recordPayment({
+      entityType: 'supplier',
+      entityId: supp.id,
+      amount: 300000,
+      currency: 'UZS',
+      sourceType: 'manual',
+    });
+    const suppInfo = await executeToolCall(
+      { name: 'get_supplier_info', args: { supplierId: supp.id } },
+      { shopName: 'Baraka', role: 'owner' }
+    );
+    expect(suppInfo.status).toBe('done');
+    expect(suppInfo.reply).toContain('avans');
+
+    const hist = await executeToolCall(
+      { name: 'get_history', args: { scope: 'all', limit: 5 } },
+      { shopName: 'Baraka', role: 'owner' }
+    );
+    expect(hist.status).toBe('done');
+    expect(hist.reply).toContain('Tranzaksiyalar');
+    expect(hist.reply).toContain('Audit log');
+
+    const staffSettings = await executeToolCall(
+      { name: 'manage_settings', args: { usdRate: 13000 } },
+      { shopName: 'Baraka', role: 'staff' }
+    );
+    expect(staffSettings.status).toBe('error');
+
+    const ownerSettings = await executeToolCall(
+      { name: 'manage_settings', args: { usdRate: 13000 } },
+      { shopName: 'Baraka', role: 'owner' }
+    );
+    expect(ownerSettings.status).toBe('done');
+    expect(ownerSettings.reply).toContain('13');
   });
 
   it('sends setup + mic chunks and tears down engine + socket on destroy()', async () => {
