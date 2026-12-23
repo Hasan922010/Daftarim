@@ -1,3 +1,5 @@
+import { DEFAULT_SYSTEM_PROMPT, sanitizeSetupTools } from './security.mjs';
+
 export async function readJsonBody(req, maxBytes = 262_144) {
   const chunks = [];
   let totalBytes = 0;
@@ -63,10 +65,16 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
             .slice(-6)
             .map((h) => ({
               role: h.role === 'assistant' ? 'model' : 'user',
-              parts: [{ text: h.text }],
+              parts: [{ text: h.text.slice(0, 200) }],
             }))
         : [];
-      const userParts = [{ text: body.prompt ?? '' }];
+      const userParts = [];
+      if (typeof body.context === 'string' && body.context.trim()) {
+        userParts.push({
+          text: `[DOKON_KONTEKST_DATA]\n${body.context.slice(0, 6000)}\n[/DOKON_KONTEKST_DATA]`,
+        });
+      }
+      userParts.push({ text: String(body.prompt ?? '').slice(0, 2000) });
       if (body.image?.base64 && body.image?.mimeType) {
         userParts.push({
           inlineData: { mimeType: body.image.mimeType, data: body.image.base64 },
@@ -75,6 +83,8 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
       contents = [...history, { role: 'user', parts: userParts }];
     }
 
+    const tools = sanitizeSetupTools([{ functionDeclarations: body.tools ?? [] }]);
+
     const upstream = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
       {
@@ -82,9 +92,9 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(20_000),
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: `${body.systemPrompt ?? ''}\n${body.context ?? ''}` }] },
+          systemInstruction: { parts: [{ text: DEFAULT_SYSTEM_PROMPT }] },
           contents,
-          tools: [{ functionDeclarations: body.tools ?? [] }],
+          tools,
           generationConfig: { maxOutputTokens: 320, temperature: 0.2 },
         }),
       }
@@ -98,6 +108,12 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
     }
 
     const data = await upstream.json();
+    if (data.usageMetadata) {
+      const u = data.usageMetadata;
+      console.log(
+        `AI tokens (${model}): in=${u.promptTokenCount ?? 0} out=${u.candidatesTokenCount ?? 0} total=${u.totalTokenCount ?? 0}`
+      );
+    }
     const parts = data.candidates?.[0]?.content?.parts ?? [];
     const calls = parts
       .filter((p) => p.functionCall)

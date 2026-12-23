@@ -1,4 +1,5 @@
 import { WebSocketServer } from 'ws';
+import { DEFAULT_SYSTEM_PROMPT, isAuthorized, sanitizeSetupTools } from './security.mjs';
 
 const GEMINI_LIVE_WS =
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent';
@@ -11,8 +12,7 @@ export function attachLiveProxy(httpServer, getConfig) {
     if (reqUrl.pathname !== '/api/live-agent') return;
 
     const { apiKey, liveModel = 'gemini-live-1', apiSecret = '', isRateLimited } = getConfig();
-    const token = String(req.headers['x-api-secret'] || reqUrl.searchParams.get('secret') || '').trim();
-    if (apiSecret && token !== apiSecret) {
+    if (!isAuthorized(req, apiSecret)) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
@@ -82,7 +82,18 @@ export function attachLiveProxy(httpServer, getConfig) {
           try {
             const parsed = JSON.parse(payload);
             if (parsed && typeof parsed === 'object' && parsed.setup) {
+              const clientCtx = String(parsed.setup.systemInstruction?.parts?.[0]?.text ?? '').slice(0, 6000);
               parsed.setup.model = `models/${liveModel}`;
+              parsed.setup.systemInstruction = {
+                parts: [
+                  {
+                    text: clientCtx
+                      ? `${DEFAULT_SYSTEM_PROMPT}\n\n[DOKON_KONTEKST_DATA]\n${clientCtx}\n[/DOKON_KONTEKST_DATA]`
+                      : DEFAULT_SYSTEM_PROMPT,
+                  },
+                ],
+              };
+              parsed.setup.tools = sanitizeSetupTools(parsed.setup.tools);
               payload = JSON.stringify(parsed);
             }
           } catch {

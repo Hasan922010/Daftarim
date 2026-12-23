@@ -48,7 +48,7 @@ function parseSingleClause(rawClause: string): ToolCall | null {
   if (/(oxirgi savdo\w* qaytar|sotuvni qaytar|vozvrat)/i.test(lower)) {
     return { name: 'refund_sale', args: { latest: true } };
   }
-  if (/(bugungi savdo|foyda|jami qarz|statistika|hisobotni ko'rsat|hisobot$)/i.test(lower)) {
+  if (/(bugungi savdo|foyda|jami qarz|qancha bo['‘’]?ldi|statistika|hisobotni ko'rsat|hisobot$)/i.test(lower)) {
     return { name: 'get_analytics', args: {} };
   }
   if (/(kam qolgan|tugayotgan)/i.test(lower)) {
@@ -60,7 +60,7 @@ function parseSingleClause(rawClause: string): ToolCall | null {
   if (/(tarix|barcha operatsiya|hamma operatsiya)/i.test(lower)) {
     return { name: 'get_history', args: { scope: 'all', limit: 12 } };
   }
-  if (/(firma\w*.*qarz|yetkazib beruvch\w*.*balans|avans\w* qancha)/i.test(lower)) {
+  if (/(firma\w*.*qarz|yetkazib beruvch\w*.*balans|avans\w*)/i.test(lower)) {
     return { name: 'get_supplier_info', args: {} };
   }
   if (/(tungi rejim|dark mode)/i.test(lower)) return { name: 'manage_settings', args: { theme: 'dark' } };
@@ -183,7 +183,7 @@ function parseSingleClause(rawClause: string): ToolCall | null {
     }
   }
 
-  if (/(sot|oldi)/i.test(lower)) {
+  if (/(sot|oldi|sotvor|yozvor)/i.test(lower)) {
     const items = extractSaleItems(clause);
     if (items.length > 0) {
       const paymentMethod = /nasiya|qarz/i.test(lower) ? 'debt' : /karta|click|payme/i.test(lower) ? 'card' : 'cash';

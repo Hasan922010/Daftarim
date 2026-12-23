@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleAiAgentRequest, readJsonBody } from './ai-proxy.mjs';
 import { attachLiveProxy } from './live-proxy.mjs';
+import { isAuthorized } from './security.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
@@ -83,9 +84,19 @@ function setSecurityHeaders(res, allowedOrigin) {
 }
 
 function serveStatic(reqPath, res) {
-  const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
-  let target = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
-  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+  let decoded = '/';
+  try {
+    decoded = decodeURIComponent((reqPath || '/').split('?')[0]);
+  } catch {
+    decoded = '/';
+  }
+  const normalized = path.normalize(decoded).replace(/^(\.\.[/\\])+/, '');
+  let target = path.resolve(DIST_DIR, `.${normalized === '/' ? '/index.html' : normalized}`);
+  if (
+    !target.startsWith(`${DIST_DIR}${path.sep}`) ||
+    !fs.existsSync(target) ||
+    fs.statSync(target).isDirectory()
+  ) {
     target = path.join(DIST_DIR, 'index.html');
   }
   const ext = path.extname(target).toLowerCase();
@@ -120,7 +131,7 @@ export function createServer() {
     const isApiWrite =
       (pathname === '/api/ai-agent' || pathname === '/api/sync') && req.method === 'POST';
     if (isApiWrite) {
-      if (env.apiSecret && req.headers['x-api-secret'] !== env.apiSecret) {
+      if (!isAuthorized(req, env.apiSecret)) {
         res.statusCode = 401;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ error: 'Unauthorized' }));

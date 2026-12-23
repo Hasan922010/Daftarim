@@ -45,8 +45,7 @@ export function resolveLiveWsUrl(aiProxyUrl = ''): string {
   const proxyBase = aiProxyUrl.trim().replace(/\/api\/ai-agent\/?$/, '');
   const rawBase = envBase || proxyBase || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4173');
   const wsBase = rawBase.replace(/\/+$/, '').replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
-  const secret = (import.meta.env.VITE_API_SECRET || '').trim();
-  return secret ? `${wsBase}/api/live-agent?secret=${encodeURIComponent(secret)}` : `${wsBase}/api/live-agent`;
+  return `${wsBase}/api/live-agent`;
 }
 
 export async function handleLiveServerMessage(

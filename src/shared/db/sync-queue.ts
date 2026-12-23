@@ -26,9 +26,7 @@ export async function flushSyncQueue(apiBaseUrl = ''): Promise<number> {
 
   const base = apiBaseUrl.trim().replace(/\/+$/, '');
   const endpoint = base ? `${base}/api/sync` : '/api/sync';
-  const secret = (import.meta.env.VITE_API_SECRET || '').trim();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (secret) headers['X-Api-Secret'] = secret;
 
   let totalSynced = 0;
   for (let batch = 0; batch < 20; batch += 1) {

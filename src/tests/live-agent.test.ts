@@ -4,6 +4,7 @@ import {
   createLiveSession,
   executeToolCall,
   handleLiveServerMessage,
+  prepareAiContextAndTools,
   resolveLiveWsUrl,
   type AgentOutcome,
 } from '@/modules/ai-agent';
@@ -207,6 +208,12 @@ describe('Real-Time Live Client & ConfirmationGate', () => {
     );
     expect(edited.status).toBe('done');
     expect((await ledgerService.getEntityBalances('customer', ali.id)).UZS).toBe(75000);
+
+    // 7. Token-saving tool pruning & conditional context
+    const pruned = await prepareAiContextAndTools('Dollar kursini 13 ming qil', 'owner');
+    expect(pruned.tools.length).toBeLessThan(10);
+    expect(pruned.tools.some((t) => t.name === 'manage_settings')).toBe(true);
+    expect(pruned.contextText).not.toContain('Mahsulotlar:');
   });
 
   it('sends setup + mic chunks and tears down engine + socket on destroy()', async () => {
