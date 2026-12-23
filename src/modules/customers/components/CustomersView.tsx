@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, Users } from 'lucide-react';
+import { Camera, ContactRound, Plus, Search, Users } from 'lucide-react';
 import { useAuthStore } from '@/modules/auth';
 import { ledgerService, type EntityBalances, type Transaction } from '@/modules/ledger';
 import { formatCurrency } from '@/shared/lib/format';
@@ -7,6 +7,20 @@ import { Badge, Button, Card, EmptyState, Input, Modal, useToast } from '@/share
 import { customerService } from '../service';
 import type { Customer } from '../types';
 import { CustomerDetailModal } from './CustomerDetailModal';
+import { LedgerImportModal } from './LedgerImportModal';
+
+type ContactNavigator = Navigator & {
+  contacts?: {
+    select: (
+      props: Array<'name' | 'tel'>,
+      opts?: { multiple?: boolean }
+    ) => Promise<Array<{ name?: string[]; tel?: string[] }>>;
+  };
+};
+
+function canPickContacts(): boolean {
+  return typeof navigator !== 'undefined' && typeof (navigator as ContactNavigator).contacts?.select === 'function';
+}
 
 type FilterKind = 'all' | 'overdue' | 'due_soon' | 'over_limit' | 'clear';
 
@@ -22,6 +36,7 @@ export function CustomersView({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterKind>('all');
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [selected, setSelected] = useState<Customer | null>(null);
   const [txs, setTxs] = useState<Transaction[]>([]);
 
@@ -74,6 +89,22 @@ export function CustomersView({
     return true;
   });
 
+  const handlePickContact = async () => {
+    const picker = (navigator as ContactNavigator).contacts;
+    if (!picker) return;
+    try {
+      const picked = await picker.select(['name', 'tel'], { multiple: false });
+      const first = picked[0];
+      if (!first) return;
+      const pickedName = first.name?.find((n) => n.trim());
+      const pickedPhone = first.tel?.find((t) => t.trim());
+      if (pickedName) setName(pickedName.trim());
+      if (pickedPhone) setPhone(pickedPhone.trim());
+    } catch {
+      // User cancelled or browser denied contact access.
+    }
+  };
+
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -111,6 +142,14 @@ export function CustomersView({
             className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3 text-sm focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
           />
         </div>
+        <Button
+          variant="secondary"
+          aria-label="Qog'oz daftardan import"
+          onClick={() => setImportOpen(true)}
+          className="px-3"
+        >
+          <Camera className="h-4 w-4" aria-hidden="true" />
+        </Button>
         <Button onClick={() => setAddOpen(true)}>
           <Plus className="h-4 w-4" />
           Mijoz
@@ -178,6 +217,18 @@ export function CustomersView({
 
       <Modal open={addOpen} title="Yangi mijoz" onClose={() => setAddOpen(false)}>
         <form className="space-y-3" onSubmit={(e) => void handleCreateCustomer(e)}>
+          {canPickContacts() && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="w-full"
+              onClick={() => void handlePickContact()}
+            >
+              <ContactRound className="h-4 w-4" aria-hidden="true" />
+              Kontaktlardan tanlash
+            </Button>
+          )}
           <Input label="Ism" value={name} onChange={(e) => setName(e.target.value)} required />
           <Input label="Laqab / izoh" value={alias} onChange={(e) => setAlias(e.target.value)} />
           <Input label="Telefon" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998..." />
@@ -195,6 +246,13 @@ export function CustomersView({
           </Button>
         </form>
       </Modal>
+
+      <LedgerImportModal
+        open={importOpen}
+        existingCustomers={customers}
+        onClose={() => setImportOpen(false)}
+        onDataChanged={onDataChanged}
+      />
 
       <CustomerDetailModal
         key={selected?.id ?? 'none'}
