@@ -5,6 +5,16 @@ let runtime;
 let latestJob;
 let generation = Promise.resolve();
 
+function concatSamples(chunks, totalSamples) {
+  const merged = new Float32Array(totalSamples);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+  return merged;
+}
+
 function loadRuntime() {
   runtime ??= (async () => {
     importScripts(new URL('ort/ort.wasm.min.js', base).href);
@@ -43,13 +53,30 @@ self.onmessage = ({ data }) => {
       if (canceled()) return;
 
       const rate = model.meta.sample_rate;
+      // Merge small PCM frames on the worker thread so the UI thread receives fewer transfers.
+      const minBatchSamples = Math.round(rate * 1.2);
+      const batch = [];
+      let batchSamples = 0;
+
+      const flush = () => {
+        if (!batchSamples || canceled()) return;
+        const merged = concatSamples(batch, batchSamples);
+        batch.length = 0;
+        batchSamples = 0;
+        self.postMessage({ id, type: 'chunk', samples: merged, rate }, [merged.buffer]);
+      };
+
       await model.say(
         normalizeTtsText(text),
         (samples) => {
-          if (!canceled()) self.postMessage({ id, type: 'chunk', samples, rate }, [samples.buffer]);
+          if (canceled() || !samples.length) return;
+          batch.push(samples);
+          batchSamples += samples.length;
+          if (batchSamples >= minBatchSamples) flush();
         },
         { chunkFrames: 6, shouldStop: canceled }
       );
+      flush();
       if (!canceled()) self.postMessage({ id, type: 'done' });
     } catch (error) {
       if (!canceled()) self.postMessage({ id, type: 'error', message: error.message });

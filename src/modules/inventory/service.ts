@@ -105,6 +105,31 @@ export const inventoryService = {
     return updated;
   },
 
+  async deleteProduct(id: string, actor: ActorType = 'owner'): Promise<Product> {
+    const existing = await inventoryRepository.getProductById(id);
+    if (!existing) throw new Error('Mahsulot topilmadi');
+    const archived: Product = { ...touchSyncMeta(existing), deletedAt: nowIso() };
+
+    await db.transaction('rw', [db.products, db.auditLogs, db.syncQueue], async () => {
+      await db.products.put(archived);
+      await db.auditLogs.put({
+        id: newId(),
+        shopId: DEFAULT_SHOP_ID,
+        entityType: 'product',
+        entityId: archived.id,
+        action: 'delete_product',
+        actor,
+        summary: `Mahsulot o'chirildi: ${archived.name}`,
+        beforeSnapshot: existing,
+        reversible: false,
+        createdAt: nowIso(),
+      });
+      await enqueueSync(db.syncQueue, 'products', archived.id, 'delete');
+    });
+
+    return archived;
+  },
+
   async stockIn(raw: StockInInput, actor: ActorType = 'owner'): Promise<StockInRecord> {
     const input = stockInInputSchema.parse(raw);
 

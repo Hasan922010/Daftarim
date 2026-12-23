@@ -84,6 +84,8 @@ export function AiAgentSheet({
         aiProxyUrl: settings.aiProxyUrl,
       });
       await handleOutcome(outcome);
+    } catch (err) {
+      pushMessage('assistant', err instanceof Error ? err.message : 'Buyruqni bajarishda xatolik yuz berdi.');
     } finally {
       setSpeechStatus((s) => (s === 'processing' ? 'idle' : s));
     }

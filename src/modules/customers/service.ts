@@ -148,6 +148,31 @@ export const customerService = {
     );
   },
 
+  async softDelete(id: string, actor: ActorType = 'owner'): Promise<Customer> {
+    const existing = await customerRepository.getById(id);
+    if (!existing) throw new Error('Mijoz topilmadi');
+    const archived: Customer = { ...touchSyncMeta(existing), deletedAt: nowIso() };
+
+    await db.transaction('rw', [db.customers, db.auditLogs, db.syncQueue], async () => {
+      await db.customers.put(archived);
+      await db.auditLogs.put({
+        id: newId(),
+        shopId: DEFAULT_SHOP_ID,
+        entityType: 'customer',
+        entityId: archived.id,
+        action: 'delete_customer',
+        actor,
+        summary: `Mijoz o'chirildi: ${archived.name}`,
+        beforeSnapshot: existing,
+        reversible: false,
+        createdAt: nowIso(),
+      });
+      await enqueueSync(db.syncQueue, 'customers', archived.id, 'delete');
+    });
+
+    return archived;
+  },
+
   computeRiskLevel(overdueCount: number, balanceUZS: number, limitUZS?: number): CustomerRiskLevel {
     if (overdueCount > 0 || (limitUZS !== undefined && limitUZS > 0 && balanceUZS > limitUZS)) {
       return 'high';

@@ -1,6 +1,12 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { executeToolCall, parseOfflineCommand, parseUzbekAmount } from '@/modules/ai-agent';
+import {
+  executeToolCall,
+  normalizeUzbekNumbers,
+  parseOfflineCommand,
+  parseUzbekAmount,
+  runAgentPrompt,
+} from '@/modules/ai-agent';
 import { callOnlineLlm } from '@/modules/ai-agent/llm-client';
 import { authService, useAuthStore } from '@/modules/auth';
 import { customerService } from '@/modules/customers';
@@ -249,5 +255,63 @@ describe('Speech secure-context and permission guards', () => {
     expect(firstAborted).toBe(true);
     expect(speakSpy).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
+  });
+
+  it('supports full Uzbek CRUD via offline parser and dispatcher', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(normalizeUzbekNumbers('ikki ta non ellik ming')).toBe('2 ta non 50 ming');
+
+    const opts = { shopName: 'Baraka', aiProxyUrl: '' };
+
+    const c1 = await runAgentPrompt('yangi mijoz Sardor +998901234567', opts);
+    expect(c1.status).toBe('done');
+    const c2 = await runAgentPrompt('Sardor limitini 500 ming qil', opts);
+    expect(c2.status).toBe('done');
+
+    const p1 = await runAgentPrompt('yangi mahsulot Shakar sotuv 16 ming kirim 14 ming qoldiq 20', opts);
+    expect(p1.status).toBe('done');
+    const p2 = await runAgentPrompt('Shakar narxini 18 ming qil', opts);
+    expect(p2.status).toBe('done');
+
+    const s1 = await runAgentPrompt('Sardor ikki ta Shakar nasiyaga oldi', opts);
+    expect(s1.status).toBe('done');
+
+    const r1 = await runAgentPrompt('Sardor qarzi qancha', opts);
+    expect(r1.reply).toContain('36');
+
+    const pay1 = await runAgentPrompt("Sardor o'n ming qaytardi", opts);
+    expect(pay1.status).toBe('done');
+
+    const delProd = await runAgentPrompt("Shakar mahsulotini o'chir", opts);
+    expect(delProd.status).toBe('needs_confirmation');
+    const delProdDone = await executeToolCall(delProd.confirmation!.call, {
+      shopName: 'Baraka',
+      confirmed: true,
+    });
+    expect(delProdDone.status).toBe('done');
+    expect(await inventoryService.listProducts()).toHaveLength(0);
+
+    const delCust = await runAgentPrompt("Sardor mijozini o'chir", opts);
+    expect(delCust.status).toBe('needs_confirmation');
+    await executeToolCall(delCust.confirmation!.call, { shopName: 'Baraka', confirmed: true });
+    expect(await customerService.list()).toHaveLength(0);
+
+    // LLM responses may include null for omitted optional fields.
+    const nullArgsRes = await executeToolCall(
+      {
+        name: 'create_or_update_customer',
+        args: { customerName: 'Karim', phone: null, alias: null, creditLimitUZS: null },
+      },
+      { shopName: 'Baraka' }
+    );
+    expect(nullArgsRes.status).toBe('done');
+
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 401 }));
+    const errRes = await runAgentPrompt('salom nima gaplar', opts);
+    expect(errRes.status).toBe('error');
+    expect(errRes.reply).toContain('401');
+
+    vi.unstubAllGlobals();
   });
 });

@@ -1,5 +1,8 @@
 import { customerService } from '@/modules/customers';
 import { inventoryService } from '@/modules/inventory';
+import { salesService } from '@/modules/sales';
+import { supplierService } from '@/modules/suppliers';
+import { todayKey } from '@/shared/lib/format';
 import { AI_SYSTEM_PROMPT, AI_TOOL_DECLARATIONS } from './system-prompt';
 import type { ToolCall } from './types';
 
@@ -15,18 +18,31 @@ export async function callOnlineLlm(
   if (!navigator.onLine) return null;
   const endpoint = config.aiProxyUrl.trim() || '/api/ai-agent';
 
-  const [customers, products] = await Promise.all([
+  const [customers, products, suppliers, recentSales] = await Promise.all([
     customerService.list(),
     inventoryService.listProducts(),
+    supplierService.list(),
+    salesService.listRecent(5),
   ]);
 
-  const contextHint = `Mijozlar: ${customers
-    .slice(0, 40)
-    .map((c) => `${c.name} (${c.id})`)
-    .join(', ')}. Mahsulotlar: ${products
-    .slice(0, 50)
-    .map((p) => `${p.name} [${p.salePrice} ${p.currency}, qoldiq:${p.stockQty}] (${p.id})`)
-    .join(', ')}.`;
+  const contextHint = [
+    `Bugungi sana: ${todayKey()}.`,
+    `Mijozlar: ${customers
+      .slice(0, 50)
+      .map((c) => `${c.name}${c.alias ? ` (${c.alias})` : ''} [${c.id}]`)
+      .join(', ') || 'yoq'}.`,
+    `Mahsulotlar: ${products
+      .slice(0, 60)
+      .map((p) => `${p.name} [${p.salePrice} ${p.currency}, qoldiq:${p.stockQty} ${p.unit}, id:${p.id}]`)
+      .join(', ') || 'yoq'}.`,
+    `Firmalar: ${suppliers
+      .slice(0, 30)
+      .map((s) => `${s.name} [${s.id}]`)
+      .join(', ') || 'yoq'}.`,
+    `Oxirgi sotuvlar: ${recentSales
+      .map((s) => `${s.id} (${s.totalAmount} ${s.currency}, ${s.status})`)
+      .join(', ') || 'yoq'}.`,
+  ].join('\n');
 
   const res = await fetch(endpoint, {
     method: 'POST',

@@ -14,20 +14,25 @@ export class PocketTTS {
     const get = async (p) => { const r = await fetch(base + p); if (!r.ok) throw new Error(p + " " + r.status); return r; };
     this.meta = await (await get("bundle.json")).json();
     this.tok = new UnigramTokenizer(await (await get("tokenizer.json")).json());
+    ort.env.wasm.simd = true;
     ort.env.wasm.numThreads = globalThis.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
     const opts = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
     const names = ["text_conditioner", "flow_lm_main", "flow_lm_flow", "mimi_decoder"];
     this.s = {};
     let done = 0;
-    await Promise.all(names.map(async (n) => {
+    const buffers = await Promise.all(names.map(async (n) => {
       const r = await get(`${n}_int8.onnx`);
       const total = Number(r.headers.get("content-length")) || 0, reader = r.body.getReader(), parts = [];
       let got = 0;
       for (;;) { const { done: d, value } = await reader.read(); if (d) break; parts.push(value); got += value.length; onProgress(n, done + got, total); }
       const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
       done += got;
-      this.s[n] = await ort.InferenceSession.create(buf, opts);
+      return [n, buf];
     }));
+    // Compile ONNX sessions one at a time to avoid peak WASM memory spikes on mobile phones.
+    for (const [n, buf] of buffers) {
+      this.s[n] = await ort.InferenceSession.create(buf, opts);
+    }
     this.voices = {};
     for (const [v, shape] of Object.entries(this.meta.voice_shapes)) {
       const data = new Float32Array(await (await get(`voices/${v}.bin`)).arrayBuffer());

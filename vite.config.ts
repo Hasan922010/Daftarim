@@ -11,12 +11,15 @@ type NodeRes = {
   end: (body?: string) => void;
 };
 
-function createAiProxyMiddleware(getApiKey: () => string): Connect.NextHandleFunction {
+function createAiProxyMiddleware(
+  getEnv: () => { apiKey: string; model: string }
+): Connect.NextHandleFunction {
   return async (rawReq, rawRes, next) => {
     const req = rawReq as unknown as NodeReq;
     const res = rawRes as unknown as NodeRes;
-    if (req.url !== '/api/ai-agent' || req.method !== 'POST') return next();
-    const apiKey = getApiKey().trim();
+    const pathname = req.url?.split('?')[0];
+    if (pathname !== '/api/ai-agent' || req.method !== 'POST') return next();
+    const { apiKey, model } = getEnv();
     if (!apiKey) {
       res.statusCode = 503;
       res.setHeader('Content-Type', 'application/json');
@@ -25,7 +28,16 @@ function createAiProxyMiddleware(getApiKey: () => string): Connect.NextHandleFun
     }
     try {
       const chunks: Uint8Array[] = [];
-      for await (const chunk of req) chunks.push(chunk);
+      let totalBytes = 0;
+      for await (const chunk of req) {
+        totalBytes += chunk.length;
+        if (totalBytes > 262_144) {
+          res.statusCode = 413;
+          res.end(JSON.stringify({ error: 'Payload too large' }));
+          return;
+        }
+        chunks.push(chunk);
+      }
       const body = JSON.parse(new TextDecoder().decode(concatBytes(chunks))) as {
         systemPrompt: string;
         context: string;
@@ -34,10 +46,11 @@ function createAiProxyMiddleware(getApiKey: () => string): Connect.NextHandleFun
       };
 
       const upstream = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(20_000),
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: `${body.systemPrompt}\n${body.context}` }] },
             contents: [{ role: 'user', parts: [{ text: body.prompt }] }],
@@ -86,8 +99,14 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
 function localAiProxyPlugin(): Plugin {
   const rootDir = new URL('.', import.meta.url).pathname;
   // Read .env dynamically on request so pasting a key into .env works after restart without rebuild.
-  const getKey = () => loadEnv('production', rootDir, '').GEMINI_API_KEY ?? '';
-  const middleware = createAiProxyMiddleware(getKey);
+  const getEnv = () => {
+    const env = loadEnv('production', rootDir, '');
+    return {
+      apiKey: (env.GEMINI_API_KEY ?? '').trim(),
+      model: (env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite').trim() || 'gemini-3.5-flash-lite',
+    };
+  };
+  const middleware = createAiProxyMiddleware(getEnv);
   return {
     name: 'daftarim-ai-proxy',
     configureServer(server) {
