@@ -16,7 +16,8 @@ export async function callOnlineLlm(
   config: { aiProxyUrl: string }
 ): Promise<LlmResponse | null> {
   if (!navigator.onLine) return null;
-  const endpoint = config.aiProxyUrl.trim() || '/api/ai-agent';
+  const envBase = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  const endpoint = config.aiProxyUrl.trim() || (envBase ? `${envBase}/api/ai-agent` : '/api/ai-agent');
 
   const [customers, products, suppliers, recentSales] = await Promise.all([
     customerService.list(),

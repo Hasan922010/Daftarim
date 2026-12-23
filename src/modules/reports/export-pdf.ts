@@ -3,9 +3,13 @@ import autoTable from 'jspdf-autotable';
 import type { Customer } from '@/modules/customers';
 import type { Transaction } from '@/modules/ledger';
 import { formatCurrency, formatShortDate, todayKey } from '@/shared/lib/format';
+import { saveFile } from '@/shared/lib/save-file';
 import type { DashboardSummary } from './analytics.service';
 
-export function exportDailyZReportPdf(shopName: string, summary: DashboardSummary): string {
+export async function exportDailyZReportPdf(
+  shopName: string,
+  summary: DashboardSummary
+): Promise<string> {
   const doc = new jsPDF();
   doc.setFontSize(16);
   doc.text(`${shopName} — Kunlik Z-Hisobot`, 14, 18);
@@ -25,17 +29,17 @@ export function exportDailyZReportPdf(shopName: string, summary: DashboardSummar
   });
 
   const fileName = `daftarim-z-hisobot-${todayKey()}.pdf`;
-  doc.save(fileName);
+  await saveFile(fileName, doc.output('blob'), 'application/pdf');
   return fileName;
 }
 
-export function exportCustomerSverkaPdf(
+export async function exportCustomerSverkaPdf(
   shopName: string,
   customer: Customer,
   transactions: Transaction[],
   balanceUZS: number,
   balanceUSD: number
-): string {
+): Promise<string> {
   const doc = new jsPDF();
   doc.setFontSize(16);
   doc.text(`${shopName} — Mijoz sverkasi`, 14, 18);
@@ -61,6 +65,6 @@ export function exportCustomerSverkaPdf(
 
   const safeName = customer.name.toLowerCase().replace(/[^a-z0-9]+/gi, '-');
   const fileName = `sverka-${safeName}-${todayKey()}.pdf`;
-  doc.save(fileName);
+  await saveFile(fileName, doc.output('blob'), 'application/pdf');
   return fileName;
 }

@@ -7,6 +7,7 @@ import { InventoryView } from '@/modules/inventory';
 import { DashboardView } from '@/modules/reports';
 import { PosView } from '@/modules/sales';
 import { ReportsSettingsView, useSettingsStore } from '@/modules/settings';
+import { flushSyncQueue } from '@/shared/db/sync-queue';
 import { localize } from '@/shared/lib/i18n';
 import { ToastProvider } from '@/shared/ui/primitives';
 
@@ -32,15 +33,25 @@ function MainShell() {
   }, [loadAuth, loadSettings]);
 
   useEffect(() => {
-    const onOnline = () => setOnline(true);
+    const syncBase =
+      (import.meta.env.VITE_API_BASE_URL || '').trim() ||
+      settings.aiProxyUrl.replace(/\/api\/ai-agent\/?$/, '');
+    const trySync = () => {
+      void flushSyncQueue(syncBase).catch(() => {});
+    };
+    const onOnline = () => {
+      setOnline(true);
+      trySync();
+    };
     const onOffline = () => setOnline(false);
+    trySync();
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, []);
+  }, [settings.aiProxyUrl, refreshKey]);
 
   useEffect(() => {
     if (!initialized || locked || settings.autoLockMinutes <= 0) return;

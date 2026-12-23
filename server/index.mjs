@@ -1,0 +1,119 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { handleAiAgentRequest, readJsonBody } from './ai-proxy.mjs';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const DATA_DIR = path.join(ROOT_DIR, '.data');
+const SYNC_FILE = path.join(DATA_DIR, 'sync-log.jsonl');
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.wasm': 'application/wasm',
+  '.onnx': 'application/octet-stream',
+  '.tzf': 'application/octet-stream',
+  '.bin': 'application/octet-stream',
+  '.webmanifest': 'application/manifest+json',
+};
+
+function readDotEnv(filePath) {
+  const env = {};
+  if (!fs.existsSync(filePath)) return env;
+  for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq > 0) env[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+  }
+  return env;
+}
+
+function getEnv() {
+  const fileEnv = readDotEnv(path.join(ROOT_DIR, '.env'));
+  return {
+    apiKey: process.env.GEMINI_API_KEY || fileEnv.GEMINI_API_KEY || '',
+    model: process.env.GEMINI_MODEL || fileEnv.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    port: Number(process.env.PORT || 4173),
+  };
+}
+
+function setSecurityHeaders(res) {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+function serveStatic(reqPath, res) {
+  const safePath = path.normalize(reqPath).replace(/^(\.\.[/\\])+/, '');
+  let target = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
+  if (!fs.existsSync(target) || fs.statSync(target).isDirectory()) {
+    target = path.join(DIST_DIR, 'index.html');
+  }
+  const ext = path.extname(target).toLowerCase();
+  res.statusCode = 200;
+  res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+  fs.createReadStream(target).pipe(res);
+}
+
+export function createServer() {
+  return http.createServer(async (req, res) => {
+    setSecurityHeaders(res);
+    if (req.method === 'OPTIONS') {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
+    const pathname = (req.url || '/').split('?')[0];
+    if (pathname === '/api/health') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    if (pathname === '/api/ai-agent' && req.method === 'POST') {
+      const { apiKey, model } = getEnv();
+      await handleAiAgentRequest(req, res, { apiKey, model });
+      return;
+    }
+
+    if (pathname === '/api/sync' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req, 1_048_576);
+        const items = Array.isArray(body.items) ? body.items : [];
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+        if (items.length > 0) {
+          const lines = items.map((item) => JSON.stringify(item)).join('\n') + '\n';
+          fs.appendFileSync(SYNC_FILE, lines, 'utf8');
+        }
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ syncedIds: items.map((i) => i.id).filter(Boolean) }));
+      } catch (err) {
+        res.statusCode = err?.statusCode || 500;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Sync error' }));
+      }
+      return;
+    }
+
+    serveStatic(pathname, res);
+  });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { port } = getEnv();
+  createServer().listen(port, '0.0.0.0', () => {
+    console.log(`Daftarim server listening on http://0.0.0.0:${port}`);
+  });
+}

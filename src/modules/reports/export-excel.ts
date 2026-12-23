@@ -5,6 +5,7 @@ import { ledgerService } from '@/modules/ledger';
 import { salesService } from '@/modules/sales';
 import { supplierService } from '@/modules/suppliers';
 import { todayKey } from '@/shared/lib/format';
+import { saveFile } from '@/shared/lib/save-file';
 
 export async function exportToExcel(): Promise<string> {
   const [customers, products, stockIns, sales, transactions, suppliers] = await Promise.all([
@@ -99,6 +100,11 @@ export async function exportToExcel(): Promise<string> {
   );
 
   const fileName = `daftarim-hisobot-${todayKey()}.xlsx`;
-  XLSX.writeFile(wb, fileName);
+  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+  await saveFile(
+    fileName,
+    new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
   return fileName;
 }

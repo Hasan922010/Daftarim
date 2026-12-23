@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db } from '@/shared/db/database';
 import { nowIso, todayKey } from '@/shared/lib/format';
+import { saveFile } from '@/shared/lib/save-file';
 
 const namedRowSchema = z.object({ id: z.string().min(1), name: z.string().min(1) }).passthrough();
 const amountRowSchema = z
@@ -45,16 +46,7 @@ export const backupService = {
     };
     const json = JSON.stringify(payload, null, 2);
     const fileName = `daftarim-backup-${todayKey()}.json`;
-
-    if (typeof document !== 'undefined') {
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
+    await saveFile(fileName, json, 'application/json');
 
     return { fileName, json };
   },

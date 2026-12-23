@@ -79,7 +79,7 @@ export function ReportsSettingsView({ onDataChanged }: { onDataChanged: () => vo
               variant="secondary"
               onClick={async () => {
                 const sum = await analyticsService.getDashboardSummary();
-                const name = exportDailyZReportPdf(profile?.shopName ?? settings.shopName, sum);
+                const name = await exportDailyZReportPdf(profile?.shopName ?? settings.shopName, sum);
                 showToast(`${L('Saqlandi')}: ${name}`, 'success');
               }}
             >

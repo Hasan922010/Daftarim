@@ -216,7 +216,7 @@ export async function executeToolCall(
         return { status: 'done', reply: `Excel hisobot yuklab olindi: ${file}` };
       }
       const summary = await analyticsService.getDashboardSummary();
-      const file = exportDailyZReportPdf(options.shopName, summary);
+      const file = await exportDailyZReportPdf(options.shopName, summary);
       return { status: 'done', reply: `PDF hisobot yuklab olindi: ${file}` };
     }
 

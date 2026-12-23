@@ -248,15 +248,16 @@ export function CustomersView({
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() =>
-                    exportCustomerSverkaPdf(
+                  onClick={async () => {
+                    const file = await exportCustomerSverkaPdf(
                       settings.shopName,
                       selected,
                       txs,
                       selectedBal.UZS,
                       selectedBal.USD
-                    )
-                  }
+                    );
+                    showToast(`Saqlandi: ${file}`, 'success');
+                  }}
                 >
                   <FileDown className="h-4 w-4" />
                   PDF
