@@ -162,10 +162,6 @@ export function AiAgentSheet({
       return;
     }
     const attached = image;
-    const history = messages
-      .filter((m) => m.id !== 'welcome')
-      .slice(-6)
-      .map((m) => ({ role: m.role, text: m.text }));
     setInput('');
     setImage(undefined);
     pushMessage('user', attached ? `${clean || 'Rasm'} [Rasm biriktirildi]` : clean);
@@ -176,7 +172,6 @@ export function AiAgentSheet({
         aiProxyUrl: settings.aiProxyUrl,
         role: profile?.role ?? 'owner',
         usdRate: settings.usdRate,
-        history,
         image: attached,
       });
       await handleOutcome(outcome);

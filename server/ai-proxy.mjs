@@ -28,7 +28,15 @@ export async function readJsonBody(req, maxBytes = 262_144) {
 }
 
 const responseCache = new Map();
-const CACHE_TTL_MS = 30_000;
+const CACHE_TTL_MS = 120_000;
+const READ_ONLY_CACHE_TOOLS = new Set([
+  'find_product',
+  'get_low_stock',
+  'get_customer_info',
+  'get_supplier_info',
+  'get_analytics',
+  'get_history',
+]);
 
 export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3.5-flash-lite' }) {
   const key = (apiKey || '').trim();
@@ -42,12 +50,12 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
   try {
     const body = await readJsonBody(req, 4_194_304);
     const cacheable = !body.image && !Array.isArray(body.contents);
-    const cacheKey = cacheable
-      ? JSON.stringify([model, body.prompt ?? '', body.context ?? '', (body.history ?? []).length])
-      : '';
+    const normalizedPrompt = String(body.prompt ?? '').trim().toLowerCase();
+    const cacheKey = cacheable ? JSON.stringify([model, normalizedPrompt, body.context ?? '']) : '';
     if (cacheable) {
       const hit = responseCache.get(cacheKey);
       if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+        console.log(`AI cache HIT (${model}): in=0 out=0 total=0`);
         res.statusCode = 200;
         res.setHeader('Content-Type', 'application/json');
         res.end(hit.json);
@@ -59,15 +67,6 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
     if (Array.isArray(body.contents) && body.contents.length > 0) {
       contents = body.contents;
     } else {
-      const history = Array.isArray(body.history)
-        ? body.history
-            .filter((h) => h && typeof h.text === 'string' && h.text.trim())
-            .slice(-6)
-            .map((h) => ({
-              role: h.role === 'assistant' ? 'model' : 'user',
-              parts: [{ text: h.text.slice(0, 200) }],
-            }))
-        : [];
       const userParts = [];
       if (typeof body.context === 'string' && body.context.trim()) {
         userParts.push({
@@ -80,7 +79,7 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
           inlineData: { mimeType: body.image.mimeType, data: body.image.base64 },
         });
       }
-      contents = [...history, { role: 'user', parts: userParts }];
+      contents = [{ role: 'user', parts: userParts }];
     }
 
     const tools = sanitizeSetupTools([{ functionDeclarations: body.tools ?? [] }]);
@@ -121,7 +120,8 @@ export async function handleAiAgentRequest(req, res, { apiKey, model = 'gemini-3
     const text = parts.map((p) => p.text ?? '').join('').trim() || undefined;
     const responseJson = JSON.stringify({ calls, text });
 
-    if (cacheable) {
+    const readOnlyResult = calls.length === 0 || calls.every((c) => READ_ONLY_CACHE_TOOLS.has(c.name));
+    if (cacheable && readOnlyResult) {
       if (responseCache.size >= 50) responseCache.delete(responseCache.keys().next().value);
       responseCache.set(cacheKey, { at: Date.now(), json: responseJson });
     }

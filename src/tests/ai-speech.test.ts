@@ -228,10 +228,10 @@ describe('AI Parser, Dispatcher Gates & Role Guards', () => {
     const firstBody = JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body ?? '{}')) as {
       context: string;
       tools: Array<{ name: string }>;
-      history: Array<{ text: string }>;
+      history?: Array<{ text: string }>;
     };
     expect(firstBody.context).toContain('Zira');
-    expect(firstBody.history[0]?.text).toBe('Salom');
+    expect(firstBody.history).toBeUndefined();
     expect(firstBody.tools.some((t) => t.name === 'delete_product')).toBe(false);
 
     // Fuzzy + Cyrillic-to-Latin entity resolution

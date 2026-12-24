@@ -232,7 +232,6 @@ export async function callOnlineLlm(
     body: JSON.stringify({
       context: contextText,
       prompt,
-      history: config.history?.slice(-4).map((h) => ({ ...h, text: h.text.slice(0, 200) })),
       image: config.image,
       contents: config.contents,
       tools,
