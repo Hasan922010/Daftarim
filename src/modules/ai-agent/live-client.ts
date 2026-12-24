@@ -235,14 +235,22 @@ export async function createLiveSession(options: {
       };
 
       socket.onclose = (ev) => {
-        const detail = ev?.reason ? ` (${ev.code}: ${ev.reason})` : ev?.code && ev.code !== 1000 ? ` (${ev.code})` : '';
+        const rawReason = ev?.reason || '';
+        const quotaHit = /quota|billing|quota_exceeded|resource.?exhausted/i.test(rawReason);
+        const quotaMsg =
+          'Gemini API kvotasi tugagan. "Qisqa buyruq (oflayn)" rejimidan foydalaning yoki Google AI Studio\'da billing/kalitni tekshiring.';
+        const detail = rawReason ? ` (${ev?.code}: ${rawReason})` : ev?.code && ev.code !== 1000 ? ` (${ev.code})` : '';
         if (!settled && waitForOpen) {
           settled = true;
           clearTimeout(timer);
-          reject(new Error(`Jonli ulanish rad etildi${detail}.`));
+          reject(new Error(quotaHit ? quotaMsg : `Jonli ulanish rad etildi${detail}.`));
           return;
         }
         if (destroyed) return;
+        if (quotaHit) {
+          notifyFallback(quotaMsg);
+          return;
+        }
         if (typeof navigator !== 'undefined' && navigator.onLine && reconnectAttempts < 1 && ev?.code !== 1000) {
           reconnectAttempts += 1;
           setTimeout(() => void connect(false), 1200);

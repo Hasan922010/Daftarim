@@ -64,10 +64,14 @@ export function attachLiveProxy(httpServer, getConfig) {
       });
 
       upstream.addEventListener('close', (ev) => {
+        const fullReason = ev.reason || '';
         if (ev.code !== 1000) {
-          console.error(`Live upstream closed: ${ev.code} ${ev.reason || ''}`.trim());
+          console.error(`Live upstream closed: ${ev.code} ${fullReason}`.trim());
         }
-        closeBoth(ev.code >= 1000 && ev.code <= 4999 ? ev.code : 1000, ev.reason || '');
+        const shortReason = /quota|billing|resource.?exhausted/i.test(fullReason)
+          ? 'quota_exceeded'
+          : fullReason;
+        closeBoth(ev.code >= 1000 && ev.code <= 4999 ? ev.code : 1000, shortReason);
       });
 
       upstream.addEventListener('error', (ev) => {
