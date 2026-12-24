@@ -47,7 +47,7 @@ export function useLiveVoice(params: {
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      paramsRef.current.onMessage("Internet yo'q — chapdagi tugma orqali oflayn ovozdan foydalaning.");
+      paramsRef.current.onMessage('Internet yo\'q — "Qisqa buyruq (oflayn)" rejimidan foydalaning.');
       return;
     }
     speechService.stop();

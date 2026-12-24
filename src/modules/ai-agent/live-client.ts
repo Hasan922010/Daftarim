@@ -132,7 +132,7 @@ export async function createLiveSession(options: {
   const role = options.role ?? 'owner';
   const usdRate = options.usdRate ?? 12_850;
   const engine = options.engine ?? new LiveAudioEngine();
-  const { systemPrompt, contextText, tools } = await prepareAiContextAndTools('', role);
+  const { contextText, tools } = await prepareAiContextAndTools('', role);
 
   let destroyed = false;
   let ws: LiveSocketLike | null = null;
@@ -191,7 +191,7 @@ export async function createLiveSession(options: {
             },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
-            systemInstruction: { parts: [{ text: `${systemPrompt}\n${contextText}` }] },
+            systemInstruction: { parts: [{ text: contextText }] },
             tools: [{ functionDeclarations: tools }],
           },
         });
